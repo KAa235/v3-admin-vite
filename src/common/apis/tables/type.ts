@@ -2,6 +2,11 @@ export interface CreateOrUpdateTableRequestData {
   id?: number
   username: string
   password?: string
+  avatar?: string
+  phone?: string
+  email?: string
+  roles?: string
+  status?: boolean
 }
 
 export interface TableRequestData {
