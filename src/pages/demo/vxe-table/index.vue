@@ -3,6 +3,7 @@ import type { TableResponseData } from "@@/apis/tables/type"
 import type { ElMessageBoxOptions } from "element-plus"
 import type { VxeFormInstance, VxeFormProps, VxeGridInstance, VxeGridProps, VxeModalInstance, VxeModalProps } from "vxe-table"
 import { deleteTableDataApi, getTableDataApi } from "@@/apis/tables"
+import { Plus } from "@element-plus/icons-vue"
 
 defineOptions({
   // 命名当前组件
@@ -11,13 +12,14 @@ defineOptions({
 
 // #region vxe-grid
 interface RowMeta {
-  id: number
+  id?: number
   username: string
   roles: string
   phone: string
   email: string
   status: boolean
   createTime: string
+  avatar?: string
   /** vxe-table 自动添加上去的属性 */
   _VXE_ID?: string
 }
@@ -45,11 +47,33 @@ const xGridOpt: VxeGridProps = reactive({
         }
       },
       {
-        field: "phone",
+        field: "roles",
         itemRender: {
-          name: "VxeInput",
+          name: "VxeSelect",
           props: {
-            placeholder: "手机号",
+            placeholder: "角色",
+            multiple: true,
+            clearable: true,
+            options: [
+              { label: "admin", value: "admin" },
+              { label: "user", value: "user" },
+              { label: "editor", value: "editor" }
+            ]
+          }
+        }
+      },
+      {
+        field: "createTime",
+        itemRender: {
+          name: "VxeDatePicker",
+          props: {
+            placeholder: "创建时间",
+            type: "daterange",
+            rangeSeparator: "至",
+            startPlaceholder: "开始日期",
+            endPlaceholder: "结束日期",
+            format: "YYYY-MM-DD HH:mm:ss",
+            valueFormat: "YYYY-MM-DD HH:mm:ss",
             clearable: true
           }
         }
@@ -92,6 +116,15 @@ const xGridOpt: VxeGridProps = reactive({
     {
       type: "checkbox",
       width: "50px"
+    },
+    {
+      field: "avatar",
+      title: "头像",
+      width: "100px",
+      align: "center",
+      slots: {
+        default: "avatar-column"
+      }
     },
     {
       field: "username",
@@ -166,7 +199,8 @@ const xGridOpt: VxeGridProps = reactive({
           // 接口需要的参数
           const params = {
             username: form.username || "",
-            phone: form.phone || "",
+            roles: form.roles || [],
+            createTime: form.createTime || [],
             size: page.pageSize,
             currentPage: page.currentPage
           }
@@ -206,7 +240,12 @@ const xFormOpt: VxeFormProps = reactive({
   /** 表单数据 */
   data: {
     username: "",
-    password: ""
+    password: "",
+    roles: "user",
+    phone: "",
+    email: "",
+    status: true,
+    avatar: ""
   },
   /** 项列表 */
   items: [
@@ -226,7 +265,74 @@ const xFormOpt: VxeFormProps = reactive({
       itemRender: {
         name: "$input",
         props: {
+          placeholder: "请输入",
+          showPassword: true
+        }
+      },
+      visibleMethod: () => !crudStore.isUpdate
+    },
+    {
+      field: "roles",
+      title: "角色",
+      itemRender: {
+        name: "$select",
+        props: {
+          placeholder: "请选择",
+          options: [
+            { label: "admin", value: "admin" },
+            { label: "user", value: "user" },
+            { label: "editor", value: "editor" }
+          ]
+        }
+      }
+    },
+    {
+      field: "phone",
+      title: "手机号",
+      itemRender: {
+        name: "$input",
+        props: {
           placeholder: "请输入"
+        }
+      }
+    },
+    {
+      field: "email",
+      title: "邮箱",
+      itemRender: {
+        name: "$input",
+        props: {
+          placeholder: "请输入"
+        }
+      }
+    },
+    {
+      field: "status",
+      title: "状态",
+      itemRender: {
+        name: "$switch",
+        props: {
+          activeText: "启用",
+          inactiveText: "禁用"
+        }
+      }
+    },
+    {
+      field: "avatar",
+      title: "头像",
+      itemRender: {
+        name: "$upload",
+        props: {
+          action: "#",
+          showFileList: false,
+          accept: "image/*",
+          httpRequest: (options: { file: File }) => {
+            const reader = new FileReader()
+            reader.onload = (e) => {
+              xFormOpt.data.avatar = e.target?.result as string
+            }
+            reader.readAsDataURL(options.file)
+          }
         }
       }
     },
@@ -265,9 +371,11 @@ const xFormOpt: VxeFormProps = reactive({
         validator: ({ itemValue }) => {
           switch (true) {
             case !itemValue:
-              return new Error("请输入")
+              return new Error("请输入用户名")
             case !itemValue.trim():
               return new Error("空格无效")
+            case itemValue.includes('admin'):
+              return new Error("用户名不能包含'admin'字符")
           }
         }
       }
@@ -278,9 +386,35 @@ const xFormOpt: VxeFormProps = reactive({
         validator: ({ itemValue }) => {
           switch (true) {
             case !itemValue:
-              return new Error("请输入")
+              return new Error("请输入密码")
             case !itemValue.trim():
               return new Error("空格无效")
+            case itemValue.length < 11:
+              return new Error("密码长度不少于 11 个字符")
+            case !/[A-Z]/.test(itemValue):
+              return new Error("密码必须包含大写英文字母")
+            case !/[0-9]/.test(itemValue):
+              return new Error("密码必须包含数字")
+            case !/[!@#$%^&*(),.?":{}|<>]/.test(itemValue):
+              return new Error("密码必须包含特殊字符")
+          }
+        }
+      }
+    ],
+    phone: [
+      {
+        validator: ({ itemValue }) => {
+          if (itemValue && !/^1[3-9]\d{9}$/.test(itemValue)) {
+            return new Error("请输入正确的手机号")
+          }
+        }
+      }
+    ],
+    email: [
+      {
+        validator: ({ itemValue }) => {
+          if (itemValue && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(itemValue)) {
+            return new Error("请输入正确的邮箱地址")
           }
         }
       }
@@ -362,11 +496,13 @@ const crudStore = reactive({
       dangerouslyUseHTMLString: true
     }
     ElMessageBox.confirm(tip, "提示", config).then(() => {
-      deleteTableDataApi(row.id).then(() => {
-        ElMessage.success("删除成功")
-        crudStore.afterDelete()
-        crudStore.commitQuery()
-      })
+      if (row.id !== undefined) {
+        deleteTableDataApi(row.id).then(() => {
+          ElMessage.success("删除成功")
+          crudStore.afterDelete()
+          crudStore.commitQuery()
+        })
+      }
     })
   },
   /** 删除后是否返回上一页 */
@@ -409,6 +545,12 @@ const crudStore = reactive({
         </vxe-button>
       </template>
       <!-- 角色列 -->
+      <template #avatar-column="{ row }">
+        <img v-if="row.avatar" :src="row.avatar" class="table-avatar">
+        <el-icon v-else class="avatar-placeholder">
+          <User />
+        </el-icon>
+      </template>
       <template #role-column="{ row, column }">
         <el-tag
           :type="row[column.field] === 'admin' ? 'primary' : 'warning'"
@@ -447,5 +589,37 @@ const crudStore = reactive({
 <style lang="scss" scoped>
 .el-alert {
   margin-bottom: 20px;
+}
+
+// 表格头像样式
+.table-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.avatar-placeholder {
+  font-size: 40px;
+  color: #d9d9d9;
+}
+
+// 头像上传样式
+.avatar-uploader {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.avatar {
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.avatar-uploader-icon {
+  font-size: 100px;
+  color: #d9d9d9;
 }
 </style>

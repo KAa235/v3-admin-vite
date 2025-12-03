@@ -1,9 +1,8 @@
 <script lang="ts" setup>
-import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/type"
-import type { FormRules } from "element-plus"
-import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
-import { usePagination } from "@@/composables/usePagination"
-import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
+import type { TableData } from "@@/apis/tables/type"
+
+import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search, User, Plus } from "@element-plus/icons-vue"
+import { ElMessage, ElMessageBox } from "element-plus"
 import { cloneDeep } from "lodash-es"
 
 defineOptions({
@@ -13,111 +12,294 @@ defineOptions({
 
 const loading = ref<boolean>(false)
 
-const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
+// 表格数据
+const tableData = ref<TableData[]>([
+  {
+    id: 1,
+    username: 'admin',
+    roles: 'admin',
+    phone: '13800138000',
+    email: 'admin@example.com',
+    status: true,
+    createTime: '2023-01-01 00:00:00',
+    avatar: undefined
+  },
+  {
+    id: 2,
+    username: 'user',
+    roles: 'user',
+    phone: '13800138001',
+    email: 'user@example.com',
+    status: true,
+    createTime: '2023-01-02 00:00:00',
+    avatar: undefined
+  }
+])
 
-// #region 增
-const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
+// 筛选后的数据
+const filteredTableData = ref<TableData[]>(cloneDeep(tableData.value))
+
+// 搜索表单数据
+const searchData = ref({
+  username: '',
+  phone: '',
+  roles: [] as string[],
+  createTime: [] as string[]
+})
+
+// 弹窗可见性
+const dialogVisible = ref(false)
+
+// 表单数据
+const formData = ref<TableData & { password?: string; avatar?: string }>({
   id: undefined,
-  username: "",
-  password: ""
+  username: '',
+  password: '',
+  roles: 'user',
+  phone: '',
+  email: '',
+  status: true,
+  createTime: '',
+  avatar: undefined
+})
+
+// 默认表单数据
+const DEFAULT_FORM_DATA = {
+  id: undefined,
+  username: '',
+  password: '',
+  roles: 'user',
+  phone: '',
+  email: '',
+  status: true,
+  createTime: '',
+  avatar: undefined
 }
 
-const dialogVisible = ref<boolean>(false)
+// 表单规则
+const formRules = ref({
+  username: [
+    { required: true, message: '请输入用户名', trigger: 'blur' },
+    { min: 3, max: 20, message: '用户名长度在 3 到 20 个字符', trigger: 'blur' },
+    { validator: (rule: any, value: string, callback: (error?: Error) => void) => {
+        if (value.includes('admin')) {
+          callback(new Error('用户名不能包含"admin"字符'))
+        } else {
+          const isDuplicate = tableData.value.some(item => item.username === value && item.id !== formData.value.id)
+          if (isDuplicate) {
+            callback(new Error('用户名已存在'))
+          } else {
+            callback()
+          }
+        }
+      }, trigger: 'blur' }
+  ],
+  password: [
+    { required: true, message: '请输入密码', trigger: 'blur' },
+    { min: 11, message: '密码长度不少于 11 个字符', trigger: 'blur' },
+    { validator: (rule: any, value: string, callback: (error?: Error) => void) => {
+        const hasUpperCase = /[A-Z]/.test(value)
+        const hasNumber = /[0-9]/.test(value)
+        const hasSpecialChar = /[!@#$%^&*(),.?":{}|<>]/.test(value)
+        if (!hasUpperCase) {
+          callback(new Error('密码必须包含大写英文字母'))
+        } else if (!hasNumber) {
+          callback(new Error('密码必须包含数字'))
+        } else if (!hasSpecialChar) {
+          callback(new Error('密码必须包含特殊字符'))
+        } else {
+          callback()
+        }
+      }, trigger: 'blur' }
+  ],
+  phone: [
+    { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的手机号', trigger: 'blur' }
+  ],
+  email: [
+    { type: 'email' as const, message: '请输入正确的邮箱地址', trigger: 'blur' }
+  ]
+})
 
-const formRef = useTemplateRef("formRef")
+// 表单引用
+const formRef = ref()
 
-const formData = ref<CreateOrUpdateTableRequestData>(cloneDeep(DEFAULT_FORM_DATA))
-
-const formRules: FormRules<CreateOrUpdateTableRequestData> = {
-  username: [{ required: true, trigger: "blur", message: "请输入用户名" }],
-  password: [{ required: true, trigger: "blur", message: "请输入密码" }]
-}
-
+// 新增或编辑用户
 function handleCreateOrUpdate() {
-  formRef.value?.validate((valid) => {
-    if (!valid) {
-      ElMessage.error("表单校验不通过")
-      return
-    }
-    loading.value = true
-    const api = formData.value.id === undefined ? createTableDataApi : updateTableDataApi
-    api(formData.value).then(() => {
-      ElMessage.success("操作成功")
-      dialogVisible.value = false
-      getTableData()
-    }).finally(() => {
-      loading.value = false
-    })
-  })
+  _handleSave()
 }
 
-function resetForm() {
-  formRef.value?.clearValidate()
+// 获取表格数据
+function getTableData() {
+  // 模拟请求数据
+  loading.value = true
+  setTimeout(() => {
+    // 这里可以替换为实际的API请求
+    tableData.value = [
+      {
+        id: 1,
+        username: 'admin',
+        roles: 'admin',
+        phone: '13800138000',
+        email: 'admin@example.com',
+        status: true,
+        createTime: '2023-01-01 00:00:00',
+        avatar: undefined
+      },
+      {
+        id: 2,
+        username: 'user',
+        roles: 'user',
+        phone: '13800138001',
+        email: 'user@example.com',
+        status: true,
+        createTime: '2023-01-02 00:00:00',
+        avatar: undefined
+      }
+    ]
+    filteredTableData.value = cloneDeep(tableData.value)
+    loading.value = false
+    ElMessage.success('数据刷新成功')
+  }, 500)
+}
+
+// 打开新增弹窗
+function _handleCreate() {
+  dialogVisible.value = true
   formData.value = cloneDeep(DEFAULT_FORM_DATA)
 }
-// #endregion
 
-// #region 删
-function handleDelete(row: TableData) {
-  ElMessageBox.confirm(`正在删除用户：${row.username}，确认删除？`, "提示", {
-    confirmButtonText: "确定",
-    cancelButtonText: "取消",
-    type: "warning"
-  }).then(() => {
-    deleteTableDataApi(row.id).then(() => {
-      ElMessage.success("删除成功")
-      getTableData()
-    })
-  })
-}
-// #endregion
-
-// #region 改
+// 打开编辑弹窗
 function handleUpdate(row: TableData) {
   dialogVisible.value = true
   formData.value = cloneDeep(row)
 }
-// #endregion
 
-// #region 查
-const tableData = ref<TableData[]>([])
+// 保存用户（新增或编辑）
+function _handleSave() {
+  formRef.value?.validate((valid: boolean) => {
+    if (!valid) {
+      ElMessage.error("表单校验不通过")
+      return
+    }
 
-const searchFormRef = useTemplateRef("searchFormRef")
+    if (formData.value.id === undefined) {
+      // 新增用户
+      const newUser: TableData & { avatar?: string } = {
+        id: Date.now(),
+        username: formData.value.username,
+        roles: formData.value.roles || "user",
+        phone: formData.value.phone || "",
+        email: formData.value.email || "",
+        status: formData.value.status || true,
+        createTime: new Date().toISOString().slice(0, 19).replace("T", " "),
+        avatar: formData.value.avatar
+      }
+      tableData.value.unshift(newUser)
+      ElMessage.success("新增成功")
+    } else {
+      // 编辑用户
+      const index = tableData.value.findIndex(item => item.id === formData.value.id)
+      if (index !== -1) {
+        tableData.value[index] = {
+          ...tableData.value[index],
+          username: formData.value.username,
+          roles: formData.value.roles || "user",
+          phone: formData.value.phone || "",
+          email: formData.value.email || "",
+          status: formData.value.status || true,
+          avatar: formData.value.avatar
+        }
+        ElMessage.success("修改成功")
+      }
+    }
 
-const searchData = reactive({
-  username: "",
-  phone: ""
-})
-
-function getTableData() {
-  loading.value = true
-  getTableDataApi({
-    currentPage: paginationData.currentPage,
-    size: paginationData.pageSize,
-    username: searchData.username,
-    phone: searchData.phone
-  }).then(({ data }) => {
-    paginationData.total = data.total
-    tableData.value = data.list
-  }).catch(() => {
-    tableData.value = []
-  }).finally(() => {
-    loading.value = false
+    dialogVisible.value = false
+    resetForm()
+    handleSearch() // 重新筛选数据
   })
 }
 
-function handleSearch() {
-  paginationData.currentPage === 1 ? getTableData() : (paginationData.currentPage = 1)
+// 重置表单
+function resetForm() {
+  formRef.value?.clearValidate()
+  formData.value = cloneDeep(DEFAULT_FORM_DATA)
 }
 
+// 删除用户
+function handleDelete(row: TableData) {
+  ElMessageBox.confirm(`确定要删除用户 ${row.username} 吗？`, "删除确认", {
+    confirmButtonText: "确定",
+    cancelButtonText: "取消",
+    type: "warning"
+  }).then(() => {
+    const index = tableData.value.findIndex(item => item.id === row.id)
+    if (index !== -1) {
+      tableData.value.splice(index, 1)
+      ElMessage.success("删除成功")
+      handleSearch() // 重新筛选数据
+    }
+  }).catch(() => {
+    // 用户取消删除
+  })
+}
+
+// 筛选数据
+function handleSearch() {
+  let filtered = cloneDeep(tableData.value)
+
+  // 姓名关键词搜索
+  if (searchData.value.username) {
+    filtered = filtered.filter(item => item.username.includes(searchData.value.username))
+  }
+
+  // 手机号搜索
+  if (searchData.value.phone) {
+    filtered = filtered.filter(item => item.phone.includes(searchData.value.phone))
+  }
+
+  // 角色筛选
+  if (searchData.value.roles.length > 0) {
+    filtered = filtered.filter(item => searchData.value.roles.includes(item.roles))
+  }
+
+  // 创建时间范围筛选
+  if (searchData.value.createTime.length === 2) {
+    const startDate = new Date(searchData.value.createTime[0])
+    const endDate = new Date(searchData.value.createTime[1])
+    filtered = filtered.filter((item) => {
+      const createTime = new Date(item.createTime)
+      return createTime >= startDate && createTime <= endDate
+    })
+  }
+
+  filteredTableData.value = filtered
+}
+
+// 重置筛选条件
 function resetSearch() {
-  searchFormRef.value?.resetFields()
+  searchData.value.username = ""
+  searchData.value.phone = ""
+  searchData.value.roles = []
+  searchData.value.createTime = []
   handleSearch()
 }
-// #endregion
 
-// 监听分页参数的变化
-watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+// 头像上传处理
+function _handleAvatarUpload(options: { file: File }) {
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = (e) => {
+      formData.value.avatar = e.target?.result as string
+      resolve(true)
+    }
+    reader.readAsDataURL(options.file)
+  })
+}
+
+// 表格行样式
+function tableRowClassName({ row }: { row: TableData & { avatar?: string } }) {
+  return row.status ? "" : "disabled-row"
+}
 </script>
 
 <template>
@@ -129,12 +311,28 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
       show-icon
     />
     <el-card v-loading="loading" shadow="never" class="search-wrapper">
-      <el-form ref="searchFormRef" :inline="true" :model="searchData">
+      <el-form :inline="true" :model="searchData">
         <el-form-item prop="username" label="用户名">
           <el-input v-model="searchData.username" placeholder="请输入" />
         </el-form-item>
-        <el-form-item prop="phone" label="手机号">
-          <el-input v-model="searchData.phone" placeholder="请输入" />
+        <el-form-item prop="roles" label="角色">
+          <el-select v-model="searchData.roles" multiple placeholder="请选择" style="width: 200px">
+            <el-option label="admin" value="admin" />
+            <el-option label="user" value="user" />
+            <el-option label="editor" value="editor" />
+          </el-select>
+        </el-form-item>
+        <el-form-item prop="createTime" label="创建时间">
+          <el-date-picker
+            v-model="searchData.createTime"
+            type="daterange"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            format="YYYY-MM-DD HH:mm:ss"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            style="width: 300px"
+          />
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :icon="Search" @click="handleSearch">
@@ -166,8 +364,16 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </div>
       </div>
       <div class="table-wrapper">
-        <el-table :data="tableData">
+        <el-table :data="filteredTableData" :row-class-name="tableRowClassName">
           <el-table-column type="selection" width="50" align="center" />
+          <el-table-column prop="avatar" label="头像" align="center" width="100">
+            <template #default="scope">
+              <img v-if="scope.row.avatar" :src="scope.row.avatar" class="table-avatar">
+              <el-icon v-else class="avatar-placeholder">
+                <User />
+              </el-icon>
+            </template>
+          </el-table-column>
           <el-table-column prop="username" label="用户名" align="center" />
           <el-table-column prop="roles" label="角色" align="center">
             <template #default="scope">
@@ -204,32 +410,50 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           </el-table-column>
         </el-table>
       </div>
-      <div class="pager-wrapper">
-        <el-pagination
-          background
-          :layout="paginationData.layout"
-          :page-sizes="paginationData.pageSizes"
-          :total="paginationData.total"
-          :page-size="paginationData.pageSize"
-          :current-page="paginationData.currentPage"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
-      </div>
     </el-card>
     <!-- 新增/修改 -->
     <el-dialog
       v-model="dialogVisible"
       :title="formData.id === undefined ? '新增用户' : '修改用户'"
-      width="30%"
+      width="50%"
       @closed="resetForm"
     >
-      <el-form ref="formRef" :model="formData" :rules="formRules" label-width="100px" label-position="left">
+      <el-form :model="formData" :rules="formRules" label-width="120px" label-position="left">
         <el-form-item prop="username" label="用户名">
           <el-input v-model="formData.username" placeholder="请输入" />
         </el-form-item>
         <el-form-item v-if="formData.id === undefined" prop="password" label="密码">
-          <el-input v-model="formData.password" placeholder="请输入" />
+          <el-input v-model="formData.password" placeholder="请输入" show-password />
+        </el-form-item>
+        <el-form-item prop="roles" label="角色">
+          <el-select v-model="formData.roles" placeholder="请选择">
+            <el-option label="admin" value="admin" />
+            <el-option label="user" value="user" />
+            <el-option label="editor" value="editor" />
+          </el-select>
+        </el-form-item>
+        <el-form-item prop="phone" label="手机号">
+          <el-input v-model="formData.phone" placeholder="请输入" />
+        </el-form-item>
+        <el-form-item prop="email" label="邮箱">
+          <el-input v-model="formData.email" placeholder="请输入" />
+        </el-form-item>
+        <el-form-item prop="status" label="状态">
+          <el-switch v-model="formData.status" active-text="启用" inactive-text="禁用" />
+        </el-form-item>
+        <el-form-item label="头像">
+          <el-upload
+            class="avatar-uploader"
+            action="#"
+            :show-file-list="false"
+            :http-request="_handleAvatarUpload"
+            accept="image/*"
+          >
+            <img v-if="formData.avatar" :src="formData.avatar" class="avatar">
+            <el-icon v-else class="avatar-uploader-icon">
+              <Plus />
+            </el-icon>
+          </el-upload>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -266,8 +490,41 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
   margin-bottom: 20px;
 }
 
-.pager-wrapper {
+// 禁用行样式
+:deep(.disabled-row) {
+  background-color: #f5f5f5 !important;
+  color: #999 !important;
+}
+
+// 表格头像样式
+.table-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.avatar-placeholder {
+  font-size: 40px;
+  color: #d9d9d9;
+}
+
+// 头像上传样式
+:deep(.avatar-uploader) {
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
+  align-items: center;
+}
+
+.avatar {
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.avatar-uploader-icon {
+  font-size: 100px;
+  color: #d9d9d9;
 }
 </style>
