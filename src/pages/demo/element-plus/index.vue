@@ -1,9 +1,7 @@
 <script lang="ts" setup>
-import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/type"
 import type { FormRules } from "element-plus"
-import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
 import { usePagination } from "@@/composables/usePagination"
-import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
+import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search, Key } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
 
 defineOptions({
@@ -15,7 +13,109 @@ const loading = ref<boolean>(false)
 
 const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
 
+// #region 模拟数据
+interface TableData {
+  id: number
+  username: string
+  roles: string
+  phone: string
+  email: string
+  status: boolean
+  createTime: string
+}
+
+// 模拟表格数据
+const tableData = ref<TableData[]>([
+  { id: 1, username: 'admin', roles: 'admin', phone: '13800138000', email: 'admin@example.com', status: true, createTime: '2023-01-01 10:00:00' },
+  { id: 2, username: 'editor1', roles: 'editor', phone: '13800138001', email: 'editor1@example.com', status: true, createTime: '2023-01-02 11:00:00' },
+  { id: 3, username: 'user1', roles: 'user', phone: '13800138002', email: 'user1@example.com', status: true, createTime: '2023-01-03 12:00:00' },
+  { id: 4, username: 'editor2', roles: 'editor', phone: '13800138003', email: 'editor2@example.com', status: false, createTime: '2023-01-04 13:00:00' },
+  { id: 5, username: 'user2', roles: 'user', phone: '13800138004', email: 'user2@example.com', status: true, createTime: '2023-01-05 14:00:00' },
+  { id: 6, username: 'admin2', roles: 'admin', phone: '13800138005', email: 'admin2@example.com', status: true, createTime: '2023-01-06 15:00:00' }
+])
+
+// 权限树数据
+interface PermissionNode {
+  id: number
+  label: string
+  children?: PermissionNode[]
+}
+
+const permissionTreeData: PermissionNode[] = [
+  {
+    id: 1,
+    label: '系统管理',
+    children: [
+      {
+        id: 11,
+        label: '用户管理',
+        children: [
+          { id: 111, label: '查看' },
+          { id: 112, label: '新增' },
+          { id: 113, label: '修改' },
+          { id: 114, label: '删除' }
+        ]
+      },
+      {
+        id: 12,
+        label: '角色管理',
+        children: [
+          { id: 121, label: '查看' },
+          { id: 122, label: '分配权限' }
+        ]
+      },
+      {
+        id: 13,
+        label: '审计日志',
+        children: [
+          { id: 131, label: '查看' },
+          { id: 132, label: '导出' }
+        ]
+      }
+    ]
+  }
+]
+
+// 角色-权限映射
+const rolePermissions: Record<string, number[]> = {
+  admin: [1, 11, 111, 112, 113, 114, 12, 121, 122, 13, 131, 132],
+  editor: [1, 11, 111, 112, 113, 12, 121, 13, 131],
+  user: [111, 121, 131]
+}
+// #endregion
+
+// #region 权限分配面板
+const drawerVisible = ref<boolean>(false)
+const currentUser = ref<TableData | null>(null)
+const checkedPermissions = ref<number[]>([])
+
+function handleAssignPermissions(row: TableData) {
+  currentUser.value = row
+  // 根据用户角色设置默认权限
+  checkedPermissions.value = cloneDeep(rolePermissions[row.roles])
+  drawerVisible.value = true
+}
+
+function handleCheckChange(data: PermissionNode, checked: boolean, indeterminate: boolean) {
+  // 处理树形结构的选中状态变化
+  // 由于我们使用了默认的父子节点关联联动，这里不需要额外处理
+}
+
+function handleSavePermissions() {
+  // 输出选中的所有节点ID（包括半选状态的父节点ID）
+  console.log('选中的权限ID:', checkedPermissions.value)
+  ElMessage.success('用户权限分配成功')
+  drawerVisible.value = false
+}
+// #endregion
+
 // #region 增
+interface CreateOrUpdateTableRequestData {
+  id?: number
+  username: string
+  password?: string
+}
+
 const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
   id: undefined,
   username: "",
@@ -40,14 +140,13 @@ function handleCreateOrUpdate() {
       return
     }
     loading.value = true
-    const api = formData.value.id === undefined ? createTableDataApi : updateTableDataApi
-    api(formData.value).then(() => {
+    // 模拟创建或更新操作
+    setTimeout(() => {
       ElMessage.success("操作成功")
       dialogVisible.value = false
-      getTableData()
-    }).finally(() => {
+      resetForm()
       loading.value = false
-    })
+    }, 500)
   })
 }
 
@@ -64,10 +163,15 @@ function handleDelete(row: TableData) {
     cancelButtonText: "取消",
     type: "warning"
   }).then(() => {
-    deleteTableDataApi(row.id).then(() => {
+    // 模拟删除操作
+    setTimeout(() => {
       ElMessage.success("删除成功")
-      getTableData()
-    })
+      // 从模拟数据中删除
+      const index = tableData.value.findIndex(item => item.id === row.id)
+      if (index > -1) {
+        tableData.value.splice(index, 1)
+      }
+    }, 500)
   })
 }
 // #endregion
@@ -80,8 +184,6 @@ function handleUpdate(row: TableData) {
 // #endregion
 
 // #region 查
-const tableData = ref<TableData[]>([])
-
 const searchFormRef = useTemplateRef("searchFormRef")
 
 const searchData = reactive({
@@ -90,24 +192,19 @@ const searchData = reactive({
 })
 
 function getTableData() {
+  // 模拟获取数据操作
   loading.value = true
-  getTableDataApi({
-    currentPage: paginationData.currentPage,
-    size: paginationData.pageSize,
-    username: searchData.username,
-    phone: searchData.phone
-  }).then(({ data }) => {
-    paginationData.total = data.total
-    tableData.value = data.list
-  }).catch(() => {
-    tableData.value = []
-  }).finally(() => {
+  setTimeout(() => {
     loading.value = false
-  })
+  }, 500)
 }
 
 function handleSearch() {
-  paginationData.currentPage === 1 ? getTableData() : (paginationData.currentPage = 1)
+  // 模拟搜索操作
+  loading.value = true
+  setTimeout(() => {
+    loading.value = false
+  }, 500)
 }
 
 function resetSearch() {
@@ -125,7 +222,7 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
     <el-alert
       title="数据来源"
       type="success"
-      description="由 Apifox 提供在线 Mock，数据不具备真实性，仅供简单的 CRUD 操作演示"
+      description="模拟数据，仅供权限分配功能演示"
       show-icon
     />
     <el-card v-loading="loading" shadow="never" class="search-wrapper">
@@ -174,7 +271,10 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
                 admin
               </el-tag>
-              <el-tag v-else type="warning" effect="plain" disable-transitions>
+              <el-tag v-else-if="scope.row.roles === 'editor'" type="warning" effect="plain" disable-transitions>
+                editor
+              </el-tag>
+              <el-tag v-else type="info" effect="plain" disable-transitions>
                 {{ scope.row.roles }}
               </el-tag>
             </template>
@@ -192,13 +292,16 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
             </template>
           </el-table-column>
           <el-table-column prop="createTime" label="创建时间" align="center" />
-          <el-table-column fixed="right" label="操作" width="150" align="center">
+          <el-table-column fixed="right" label="操作" width="250" align="center">
             <template #default="scope">
               <el-button type="primary" text bg size="small" @click="handleUpdate(scope.row)">
                 修改
               </el-button>
               <el-button type="danger" text bg size="small" @click="handleDelete(scope.row)">
                 删除
+              </el-button>
+              <el-button type="info" text bg size="small" :icon="Key" @click="handleAssignPermissions(scope.row)">
+                分配权限
               </el-button>
             </template>
           </el-table-column>
@@ -209,7 +312,7 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           background
           :layout="paginationData.layout"
           :page-sizes="paginationData.pageSizes"
-          :total="paginationData.total"
+          :total="tableData.length"
           :page-size="paginationData.pageSize"
           :current-page="paginationData.currentPage"
           @size-change="handleSizeChange"
@@ -241,6 +344,45 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </el-button>
       </template>
     </el-dialog>
+    <!-- 权限分配面板 -->
+    <el-drawer
+      v-model="drawerVisible"
+      title="分配用户权限"
+      direction="rtl"
+      size="400px"
+    >
+      <div v-if="currentUser" class="permission-drawer">
+        <div class="user-info">
+          <span class="label">用户名：</span>
+          <span class="value">{{ currentUser.username }}</span>
+        </div>
+        <div class="user-info">
+          <span class="label">当前角色：</span>
+          <el-tag :type="currentUser.roles === 'admin' ? 'primary' : currentUser.roles === 'editor' ? 'warning' : 'info'" effect="plain">
+            {{ currentUser.roles }}
+          </el-tag>
+        </div>
+        <div class="permission-tree">
+          <el-tree
+            :data="permissionTreeData"
+            :props="{ label: 'label', children: 'children' }"
+            show-checkbox
+            node-key="id"
+            :default-checked-keys="checkedPermissions"
+            :check-strictly="false"
+            @check-change="handleCheckChange"
+          />
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="drawerVisible = false">
+          取消
+        </el-button>
+        <el-button type="primary" @click="handleSavePermissions">
+          保存配置
+        </el-button>
+      </template>
+    </el-drawer>
   </div>
 </template>
 
@@ -269,5 +411,24 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.permission-drawer {
+  .user-info {
+    margin-bottom: 20px;
+    .label {
+      font-weight: bold;
+      margin-right: 10px;
+    }
+    .value {
+      color: #666;
+    }
+  }
+
+  .permission-tree {
+    max-height: 400px;
+    overflow-y: auto;
+    margin-top: 20px;
+  }
 }
 </style>
