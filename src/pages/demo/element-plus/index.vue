@@ -1,22 +1,55 @@
 <script lang="ts" setup>
-import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/type"
 import type { FormRules } from "element-plus"
-import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
-import { usePagination } from "@@/composables/usePagination"
 import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
+import { usePagination } from "@@/composables/usePagination"
 
 defineOptions({
   // 命名当前组件
   name: "ElementPlus"
 })
 
+// 定义用户数据类型
+interface TableData {
+  id: number
+  username: string
+  roles: string
+  phone: string
+  email: string
+  status: boolean
+  createTime: string
+}
+
+// 本地定义20条用户数据
+const localTableData: TableData[] = [
+  { id: 1, username: "张三", roles: "admin", phone: "13800138001", email: "zhangsan@example.com", status: true, createTime: "2023-01-01 10:00:00" },
+  { id: 2, username: "李四", roles: "user", phone: "13800138002", email: "lisi@example.com", status: true, createTime: "2023-01-02 11:00:00" },
+  { id: 3, username: "王五", roles: "user", phone: "13800138003", email: "wangwu@example.com", status: false, createTime: "2023-01-03 12:00:00" },
+  { id: 4, username: "赵六", roles: "admin", phone: "13800138004", email: "zhaoliu@example.com", status: true, createTime: "2023-01-04 13:00:00" },
+  { id: 5, username: "孙七", roles: "user", phone: "13800138005", email: "sunqi@example.com", status: true, createTime: "2023-01-05 14:00:00" },
+  { id: 6, username: "周八", roles: "user", phone: "13800138006", email: "zhouba@example.com", status: false, createTime: "2023-01-06 15:00:00" },
+  { id: 7, username: "吴九", roles: "admin", phone: "13800138007", email: "wujiu@example.com", status: true, createTime: "2023-01-07 16:00:00" },
+  { id: 8, username: "郑十", roles: "user", phone: "13800138008", email: "zhengshi@example.com", status: true, createTime: "2023-01-08 17:00:00" },
+  { id: 9, username: "冯十一", roles: "user", phone: "13800138009", email: "fengshiyi@example.com", status: true, createTime: "2023-01-09 18:00:00" },
+  { id: 10, username: "陈十二", roles: "admin", phone: "13800138010", email: "chenshier@example.com", status: false, createTime: "2023-01-10 19:00:00" },
+  { id: 11, username: "褚十三", roles: "user", phone: "13800138011", email: "chushisan@example.com", status: true, createTime: "2023-01-11 20:00:00" },
+  { id: 12, username: "卫十四", roles: "user", phone: "13800138012", email: "weishisi@example.com", status: true, createTime: "2023-01-12 21:00:00" },
+  { id: 13, username: "蒋十五", roles: "admin", phone: "13800138013", email: "jiangshiwu@example.com", status: true, createTime: "2023-01-13 22:00:00" },
+  { id: 14, username: "沈十六", roles: "user", phone: "13800138014", email: "shenshiliu@example.com", status: false, createTime: "2023-01-14 23:00:00" },
+  { id: 15, username: "韩十七", roles: "user", phone: "13800138015", email: "hanshiqi@example.com", status: true, createTime: "2023-01-15 00:00:00" },
+  { id: 16, username: "杨十八", roles: "admin", phone: "13800138016", email: "yangshiba@example.com", status: true, createTime: "2023-01-16 01:00:00" },
+  { id: 17, username: "朱十九", roles: "user", phone: "13800138017", email: "zhushijiu@example.com", status: true, createTime: "2023-01-17 02:00:00" },
+  { id: 18, username: "秦二十", roles: "user", phone: "13800138018", email: "qinershi@example.com", status: false, createTime: "2023-01-18 03:00:00" },
+  { id: 19, username: "尤二十一", roles: "admin", phone: "13800138019", email: "youshieryi@example.com", status: true, createTime: "2023-01-19 04:00:00" },
+  { id: 20, username: "许二十二", roles: "user", phone: "13800138020", email: "xuerershi@example.com", status: true, createTime: "2023-01-20 05:00:00" }
+]
+
 const loading = ref<boolean>(false)
 
 const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
 
 // #region 增
-const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
+const DEFAULT_FORM_DATA: Partial<TableData> = {
   id: undefined,
   username: "",
   password: ""
@@ -26,9 +59,9 @@ const dialogVisible = ref<boolean>(false)
 
 const formRef = useTemplateRef("formRef")
 
-const formData = ref<CreateOrUpdateTableRequestData>(cloneDeep(DEFAULT_FORM_DATA))
+const formData = ref<Partial<TableData>>(cloneDeep(DEFAULT_FORM_DATA))
 
-const formRules: FormRules<CreateOrUpdateTableRequestData> = {
+const formRules: FormRules<Partial<TableData>> = {
   username: [{ required: true, trigger: "blur", message: "请输入用户名" }],
   password: [{ required: true, trigger: "blur", message: "请输入密码" }]
 }
@@ -40,14 +73,12 @@ function handleCreateOrUpdate() {
       return
     }
     loading.value = true
-    const api = formData.value.id === undefined ? createTableDataApi : updateTableDataApi
-    api(formData.value).then(() => {
+    // 模拟异步操作
+    setTimeout(() => {
       ElMessage.success("操作成功")
       dialogVisible.value = false
-      getTableData()
-    }).finally(() => {
-      loading.value = false
-    })
+      resetForm()
+    }, 500)
   })
 }
 
@@ -64,10 +95,10 @@ function handleDelete(row: TableData) {
     cancelButtonText: "取消",
     type: "warning"
   }).then(() => {
-    deleteTableDataApi(row.id).then(() => {
+    // 模拟异步操作
+    setTimeout(() => {
       ElMessage.success("删除成功")
-      getTableData()
-    })
+    }, 500)
   })
 }
 // #endregion
@@ -80,44 +111,119 @@ function handleUpdate(row: TableData) {
 // #endregion
 
 // #region 查
-const tableData = ref<TableData[]>([])
+const tableData = ref<TableData[]>(localTableData)
+const filteredTableData = ref<TableData[]>(localTableData)
 
 const searchFormRef = useTemplateRef("searchFormRef")
 
 const searchData = reactive({
-  username: "",
-  phone: ""
+  username: ""
 })
 
-function getTableData() {
-  loading.value = true
-  getTableDataApi({
-    currentPage: paginationData.currentPage,
-    size: paginationData.pageSize,
-    username: searchData.username,
-    phone: searchData.phone
-  }).then(({ data }) => {
-    paginationData.total = data.total
-    tableData.value = data.list
-  }).catch(() => {
-    tableData.value = []
-  }).finally(() => {
-    loading.value = false
-  })
+// 编辑距离算法（Levenshtein距离）
+function calculateEditDistance(s1: string, s2: string): number {
+  const m = s1.length
+  const n = s2.length
+  const dp: number[][] = Array(m + 1).fill(0).map(() => Array(n + 1).fill(0))
+
+  // 初始化边界条件
+  for (let i = 0; i <= m; i++) {
+    dp[i][0] = i
+  }
+  for (let j = 0; j <= n; j++) {
+    dp[0][j] = j
+  }
+
+  // 填充DP表
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = s1[i - 1] === s2[j - 1] ? 0 : 1
+      dp[i][j] = Math.min(
+        dp[i - 1][j] + 1, // 删除
+        dp[i][j - 1] + 1, // 插入
+        dp[i - 1][j - 1] + cost // 替换
+      )
+    }
+  }
+
+  return dp[m][n]
+}
+
+// 智能自动补全相关
+const suggestions = ref<string[]>([])
+const showSuggestions = ref<boolean>(false)
+
+function handleInputChange(value: string) {
+  console.log('Input value:', value)
+  if (!value.trim()) {
+    suggestions.value = []
+    showSuggestions.value = false
+    console.log('No value, hiding suggestions')
+    return
+  }
+
+  // 计算输入词与所有用户名的编辑距离
+  const distances = localTableData.map(user => ({
+    username: user.username,
+    distance: calculateEditDistance(value, user.username)
+  }))
+
+  // 筛选并返回编辑距离最小的TOP 3用户名
+  distances.sort((a, b) => a.distance - b.distance)
+  suggestions.value = distances.slice(0, 3).map(item => item.username)
+  showSuggestions.value = true
+  console.log('Suggestions:', suggestions.value)
+  console.log('Show suggestions:', showSuggestions.value)
+}
+
+function handleSuggestionClick(username: string) {
+  searchData.username = username
+  suggestions.value = []
+  showSuggestions.value = false
 }
 
 function handleSearch() {
-  paginationData.currentPage === 1 ? getTableData() : (paginationData.currentPage = 1)
+  const searchTerm = searchData.username.trim()
+  if (!searchTerm) {
+    filteredTableData.value = localTableData
+    paginationData.total = localTableData.length
+    return
+  }
+
+  // 计算输入词与所有用户名的编辑距离
+  const distances = localTableData.map(user => ({
+    user,
+    distance: calculateEditDistance(searchTerm, user.username)
+  }))
+
+  // 按编辑距离从小到大排序，截取TOP 5
+  distances.sort((a, b) => a.distance - b.distance)
+  const top5 = distances.slice(0, 5)
+
+  // 更新筛选后的数据
+  filteredTableData.value = top5.map(item => item.user)
+  paginationData.total = top5.length
+
+  // 打印筛选信息
+  console.log("筛选结果：")
+  top5.forEach((item, index) => {
+    console.log(`${index + 1} - ${searchTerm} - ${item.user.username} - ${item.distance}`)
+  })
 }
 
 function resetSearch() {
   searchFormRef.value?.resetFields()
-  handleSearch()
+  filteredTableData.value = localTableData
+  paginationData.total = localTableData.length
 }
-// #endregion
 
 // 监听分页参数的变化
-watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+watch([() => paginationData.currentPage, () => paginationData.pageSize], () => {
+  const start = (paginationData.currentPage - 1) * paginationData.pageSize
+  const end = start + paginationData.pageSize
+  tableData.value = filteredTableData.value.slice(start, end)
+}, { immediate: true })
+// #endregion
 </script>
 
 <template>
@@ -125,16 +231,36 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
     <el-alert
       title="数据来源"
       type="success"
-      description="由 Apifox 提供在线 Mock，数据不具备真实性，仅供简单的 CRUD 操作演示"
+      description="本地模拟数据，包含20条用户信息，支持智能搜索和自动补全功能"
       show-icon
     />
     <el-card v-loading="loading" shadow="never" class="search-wrapper">
       <el-form ref="searchFormRef" :inline="true" :model="searchData">
         <el-form-item prop="username" label="用户名">
-          <el-input v-model="searchData.username" placeholder="请输入" />
-        </el-form-item>
-        <el-form-item prop="phone" label="手机号">
-          <el-input v-model="searchData.phone" placeholder="请输入" />
+          <div class="search-input-wrapper" ref="searchInputWrapper">
+            <el-input
+              v-model="searchData.username"
+              placeholder="请输入用户名"
+              @input="handleInputChange"
+              @blur="showSuggestions = false"
+              @focus="searchData.username && handleInputChange(searchData.username)"
+            />
+            <div
+              v-if="showSuggestions && suggestions.length > 0"
+              class="suggestions-dropdown"
+            >
+              <div class="suggestions-list">
+                <div
+                  v-for="(suggestion, index) in suggestions"
+                  :key="index"
+                  class="suggestion-item"
+                  @click="handleSuggestionClick(suggestion)"
+                >
+                  {{ suggestion }}
+                </div>
+              </div>
+            </div>
+          </div>
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :icon="Search" @click="handleSearch">
@@ -161,7 +287,7 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
             <el-button type="primary" :icon="Download" circle />
           </el-tooltip>
           <el-tooltip content="刷新当前页">
-            <el-button type="primary" :icon="RefreshRight" circle @click="getTableData" />
+            <el-button type="primary" :icon="RefreshRight" circle @click="resetSearch" />
           </el-tooltip>
         </div>
       </div>
@@ -253,6 +379,40 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
   margin-bottom: 20px;
   :deep(.el-card__body) {
     padding-bottom: 2px;
+  }
+}
+
+.search-input-wrapper {
+  position: relative;
+  display: inline-block;
+}
+
+.suggestions-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: 4px;
+  background-color: #ffffff;
+  border: 1px solid #e4e7ed;
+  border-radius: 4px;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+  z-index: 1000;
+}
+
+.suggestions-list {
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.suggestion-item {
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+  font-size: 14px;
+
+  &:hover {
+    background-color: #f5f7fa;
   }
 }
 
