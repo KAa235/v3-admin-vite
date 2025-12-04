@@ -1,10 +1,75 @@
 <script lang="ts" setup>
-import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/type"
 import type { FormRules } from "element-plus"
-import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
-import { usePagination } from "@@/composables/usePagination"
 import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
+import { usePagination } from "@@/composables/usePagination"
+
+// 定义用户数据类型
+interface TableData {
+  id: number
+  username: string
+  roles: string
+  phone: string
+  email: string
+  status: boolean
+  createTime: string
+}
+
+// 本地20条用户数据
+const mockData: TableData[] = [
+  { id: 1, username: '张三', roles: 'admin', phone: '13800138001', email: 'zhangsan@example.com', status: true, createTime: '2023-01-01' },
+  { id: 2, username: '李四', roles: 'user', phone: '13800138002', email: 'lisi@example.com', status: true, createTime: '2023-01-02' },
+  { id: 3, username: '王五', roles: 'user', phone: '13800138003', email: 'wangwu@example.com', status: false, createTime: '2023-01-03' },
+  { id: 4, username: '赵六', roles: 'admin', phone: '13800138004', email: 'zhaoliu@example.com', status: true, createTime: '2023-01-04' },
+  { id: 5, username: '孙七', roles: 'user', phone: '13800138005', email: 'sunqi@example.com', status: true, createTime: '2023-01-05' },
+  { id: 6, username: '周八', roles: 'user', phone: '13800138006', email: 'zhouba@example.com', status: false, createTime: '2023-01-06' },
+  { id: 7, username: '吴九', roles: 'admin', phone: '13800138007', email: 'wujiu@example.com', status: true, createTime: '2023-01-07' },
+  { id: 8, username: '郑十', roles: 'user', phone: '13800138008', email: 'zhengshi@example.com', status: true, createTime: '2023-01-08' },
+  { id: 9, username: '陈一', roles: 'user', phone: '13800138009', email: 'chenyi@example.com', status: true, createTime: '2023-01-09' },
+  { id: 10, username: '刘二', roles: 'admin', phone: '13800138010', email: 'liuer@example.com', status: false, createTime: '2023-01-10' },
+  { id: 11, username: '杨三', roles: 'user', phone: '13800138011', email: 'yangsan@example.com', status: true, createTime: '2023-01-11' },
+  { id: 12, username: '黄四', roles: 'user', phone: '13800138012', email: 'huangsi@example.com', status: true, createTime: '2023-01-12' },
+  { id: 13, username: '朱五', roles: 'admin', phone: '13800138013', email: 'zhuwu@example.com', status: true, createTime: '2023-01-13' },
+  { id: 14, username: '林六', roles: 'user', phone: '13800138014', email: 'linliu@example.com', status: false, createTime: '2023-01-14' },
+  { id: 15, username: '何七', roles: 'user', phone: '13800138015', email: 'heqi@example.com', status: true, createTime: '2023-01-15' },
+  { id: 16, username: '罗八', roles: 'admin', phone: '13800138016', email: 'luoba@example.com', status: true, createTime: '2023-01-16' },
+  { id: 17, username: '高九', roles: 'user', phone: '13800138017', email: 'gaojiu@example.com', status: true, createTime: '2023-01-17' },
+  { id: 18, username: '梁十', roles: 'user', phone: '13800138018', email: 'liangshi@example.com', status: false, createTime: '2023-01-18' },
+  { id: 19, username: '宋一', roles: 'admin', phone: '13800138019', email: 'songyi@example.com', status: true, createTime: '2023-01-19' },
+  { id: 20, username: '唐二', roles: 'user', phone: '13800138020', email: 'tanger@example.com', status: true, createTime: '2023-01-20' }
+]
+
+// 编辑距离算法 (Levenshtein Distance)
+function calculateEditDistance(s1: string, s2: string): number {
+  const m = s1.length
+  const n = s2.length
+  
+  // 创建二维数组存储距离
+  const dp: number[][] = Array(m + 1).fill(null).map(() => Array(n + 1).fill(0))
+  
+  // 初始化边界条件
+  for (let i = 0; i <= m; i++) {
+    dp[i][0] = i
+  }
+  for (let j = 0; j <= n; j++) {
+    dp[0][j] = j
+  }
+  
+  // 计算编辑距离
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      // 如果字符相同，则距离不变
+      if (s1[i - 1] === s2[j - 1]) {
+        dp[i][j] = dp[i - 1][j - 1]
+      } else {
+        // 否则取插入、删除、替换中的最小值 + 1
+        dp[i][j] = Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]) + 1
+      }
+    }
+  }
+  
+  return dp[m][n]
+}
 
 defineOptions({
   // 命名当前组件
@@ -14,6 +79,13 @@ defineOptions({
 const loading = ref<boolean>(false)
 
 const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
+
+// 搜索建议相关
+const searchSuggestions = ref<string[]>([])
+const showSuggestions = ref<boolean>(false)
+
+// 表格数据
+const tableData = ref<TableData[]>(mockData)
 
 // #region 增
 const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
@@ -80,39 +152,90 @@ function handleUpdate(row: TableData) {
 // #endregion
 
 // #region 查
-const tableData = ref<TableData[]>([])
-
 const searchFormRef = useTemplateRef("searchFormRef")
 
 const searchData = reactive({
-  username: "",
-  phone: ""
+  username: ""
 })
 
+// 监听输入变化，实时提供搜索建议
+watch(() => searchData.username, (newValue) => {
+  if (newValue.trim() === "") {
+    searchSuggestions.value = []
+    showSuggestions.value = false
+    return
+  }
+  
+  // 计算输入词与所有用户名的编辑距离
+  const distances = mockData.map(user => ({
+    username: user.username,
+    distance: calculateEditDistance(newValue, user.username)
+  }))
+  
+  // 按编辑距离从小到大排序，取前3个
+  distances.sort((a, b) => a.distance - b.distance)
+  searchSuggestions.value = distances.slice(0, 3).map(item => item.username)
+  showSuggestions.value = true
+})
+
+// 选择搜索建议项
+function selectSuggestion(username: string) {
+  searchData.username = username
+  showSuggestions.value = false
+}
+
+// 处理输入框失去焦点
+function handleInputBlur() {
+  setTimeout(() => {
+    showSuggestions.value = false
+  }, 200)
+}
+
 function getTableData() {
-  loading.value = true
-  getTableDataApi({
-    currentPage: paginationData.currentPage,
-    size: paginationData.pageSize,
-    username: searchData.username,
-    phone: searchData.phone
-  }).then(({ data }) => {
-    paginationData.total = data.total
-    tableData.value = data.list
-  }).catch(() => {
-    tableData.value = []
-  }).finally(() => {
-    loading.value = false
-  })
+  // 这里不需要实际请求数据，因为我们已经有了本地数据
+  // 计算分页数据
+  const startIndex = (paginationData.currentPage - 1) * paginationData.pageSize
+  const endIndex = startIndex + paginationData.pageSize
+  tableData.value = mockData.slice(startIndex, endIndex)
 }
 
 function handleSearch() {
-  paginationData.currentPage === 1 ? getTableData() : (paginationData.currentPage = 1)
+  const searchTerm = searchData.username.trim()
+  
+  if (searchTerm === "") {
+    // 如果搜索框为空，显示所有数据
+    tableData.value = mockData
+    paginationData.total = mockData.length
+    return
+  }
+  
+  // 计算输入词与所有用户名的编辑距离
+  const distances = mockData.map(user => ({
+    ...user,
+    distance: calculateEditDistance(searchTerm, user.username)
+  }))
+  
+  // 按编辑距离从小到大排序，取前5个
+  distances.sort((a, b) => a.distance - b.distance)
+  const top5 = distances.slice(0, 5)
+  
+  // 更新表格数据
+  tableData.value = top5
+  paginationData.total = top5.length
+  
+  // 打印筛选出的5个用户的详细比对信息
+  console.log("搜索结果：")
+  top5.forEach((item, index) => {
+    console.log(`${index + 1} - ${searchTerm} - ${item.username} - ${item.distance}`)
+  })
 }
 
 function resetSearch() {
   searchFormRef.value?.resetFields()
-  handleSearch()
+  tableData.value = mockData
+  paginationData.total = mockData.length
+  searchSuggestions.value = []
+  showSuggestions.value = false
 }
 // #endregion
 
@@ -131,10 +254,31 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
     <el-card v-loading="loading" shadow="never" class="search-wrapper">
       <el-form ref="searchFormRef" :inline="true" :model="searchData">
         <el-form-item prop="username" label="用户名">
-          <el-input v-model="searchData.username" placeholder="请输入" />
-        </el-form-item>
-        <el-form-item prop="phone" label="手机号">
-          <el-input v-model="searchData.phone" placeholder="请输入" />
+          <div class="search-input-wrapper" style="position: relative;">
+            <el-input 
+              v-model="searchData.username" 
+              placeholder="请输入" 
+              @blur="handleInputBlur" 
+            />
+            <el-dropdown 
+              v-model:visible="showSuggestions" 
+              trigger="manual" 
+              placement="bottom-start" 
+              :show-arrow="false"
+            >
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item 
+                    v-for="suggestion in searchSuggestions" 
+                    :key="suggestion" 
+                    @click="selectSuggestion(suggestion)"
+                  >
+                    {{ suggestion }}
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :icon="Search" @click="handleSearch">
@@ -216,7 +360,7 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           @current-change="handleCurrentChange"
         />
       </div>
-    </el-card>
+      </el-card>
     <!-- 新增/修改 -->
     <el-dialog
       v-model="dialogVisible"
