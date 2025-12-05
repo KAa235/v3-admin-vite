@@ -1,9 +1,6 @@
 <script lang="ts" setup>
-import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/type"
 import type { FormRules } from "element-plus"
-import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
-import { usePagination } from "@@/composables/usePagination"
-import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
+import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search, Edit } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
 
 defineOptions({
@@ -11,12 +8,29 @@ defineOptions({
   name: "ElementPlus"
 })
 
-const loading = ref<boolean>(false)
+// 本地用户数据常量数组
+const localTableData = [
+  { id: 1, username: "admin", roles: "admin", phone: "13800138001", email: "admin@example.com", status: true, createTime: "2024-01-01 10:00:00" },
+  { id: 2, username: "user1", roles: "user", phone: "13800138002", email: "user1@example.com", status: true, createTime: "2024-01-02 11:00:00" },
+  { id: 3, username: "user2", roles: "user", phone: "13800138003", email: "user2@example.com", status: false, createTime: "2024-01-03 12:00:00" },
+  { id: 4, username: "user3", roles: "user", phone: "13800138004", email: "user3@example.com", status: true, createTime: "2024-01-04 13:00:00" },
+  { id: 5, username: "user4", roles: "user", phone: "13800138005", email: "user4@example.com", status: true, createTime: "2024-01-05 14:00:00" },
+  { id: 6, username: "user5", roles: "user", phone: "13800138006", email: "user5@example.com", status: false, createTime: "2024-01-06 15:00:00" },
+  { id: 7, username: "user6", roles: "user", phone: "13800138007", email: "user6@example.com", status: true, createTime: "2024-01-07 16:00:00" },
+  { id: 8, username: "user7", roles: "user", phone: "13800138008", email: "user7@example.com", status: true, createTime: "2024-01-08 17:00:00" },
+  { id: 9, username: "user8", roles: "user", phone: "13800138009", email: "user8@example.com", status: false, createTime: "2024-01-09 18:00:00" },
+  { id: 10, username: "user9", roles: "user", phone: "13800138010", email: "user9@example.com", status: true, createTime: "2024-01-10 19:00:00" }
+]
 
-const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
+const loading = ref<boolean>(false)
+const tableData = ref(cloneDeep(localTableData))
+
+// 编辑状态管理
+const editingState = ref<{ rowId: number; column: string } | null>(null)
+const editingValue = ref<string>("")
 
 // #region 增
-const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
+const DEFAULT_FORM_DATA = {
   id: undefined,
   username: "",
   password: ""
@@ -26,9 +40,9 @@ const dialogVisible = ref<boolean>(false)
 
 const formRef = useTemplateRef("formRef")
 
-const formData = ref<CreateOrUpdateTableRequestData>(cloneDeep(DEFAULT_FORM_DATA))
+const formData = ref(cloneDeep(DEFAULT_FORM_DATA))
 
-const formRules: FormRules<CreateOrUpdateTableRequestData> = {
+const formRules: FormRules<typeof DEFAULT_FORM_DATA> = {
   username: [{ required: true, trigger: "blur", message: "请输入用户名" }],
   password: [{ required: true, trigger: "blur", message: "请输入密码" }]
 }
@@ -40,14 +54,31 @@ function handleCreateOrUpdate() {
       return
     }
     loading.value = true
-    const api = formData.value.id === undefined ? createTableDataApi : updateTableDataApi
-    api(formData.value).then(() => {
+    // 模拟新增/修改操作
+    setTimeout(() => {
+      if (formData.value.id === undefined) {
+        // 新增
+        const newId = Math.max(...tableData.value.map(item => item.id)) + 1
+        tableData.value.push({
+          id: newId,
+          username: formData.value.username,
+          roles: "user",
+          phone: "",
+          email: "",
+          status: true,
+          createTime: new Date().toLocaleString()
+        })
+      } else {
+        // 修改
+        const index = tableData.value.findIndex(item => item.id === formData.value.id)
+        if (index !== -1) {
+          tableData.value[index].username = formData.value.username
+        }
+      }
       ElMessage.success("操作成功")
       dialogVisible.value = false
-      getTableData()
-    }).finally(() => {
       loading.value = false
-    })
+    }, 500)
   })
 }
 
@@ -58,30 +89,32 @@ function resetForm() {
 // #endregion
 
 // #region 删
-function handleDelete(row: TableData) {
+function handleDelete(row: typeof localTableData[0]) {
   ElMessageBox.confirm(`正在删除用户：${row.username}，确认删除？`, "提示", {
     confirmButtonText: "确定",
     cancelButtonText: "取消",
     type: "warning"
   }).then(() => {
-    deleteTableDataApi(row.id).then(() => {
+    // 模拟删除操作
+    setTimeout(() => {
+      const index = tableData.value.findIndex(item => item.id === row.id)
+      if (index !== -1) {
+        tableData.value.splice(index, 1)
+      }
       ElMessage.success("删除成功")
-      getTableData()
-    })
+    }, 500)
   })
 }
 // #endregion
 
 // #region 改
-function handleUpdate(row: TableData) {
+function handleUpdate(row: typeof localTableData[0]) {
   dialogVisible.value = true
   formData.value = cloneDeep(row)
 }
 // #endregion
 
 // #region 查
-const tableData = ref<TableData[]>([])
-
 const searchFormRef = useTemplateRef("searchFormRef")
 
 const searchData = reactive({
@@ -89,25 +122,18 @@ const searchData = reactive({
   phone: ""
 })
 
-function getTableData() {
-  loading.value = true
-  getTableDataApi({
-    currentPage: paginationData.currentPage,
-    size: paginationData.pageSize,
-    username: searchData.username,
-    phone: searchData.phone
-  }).then(({ data }) => {
-    paginationData.total = data.total
-    tableData.value = data.list
-  }).catch(() => {
-    tableData.value = []
-  }).finally(() => {
-    loading.value = false
-  })
-}
-
 function handleSearch() {
-  paginationData.currentPage === 1 ? getTableData() : (paginationData.currentPage = 1)
+  // 模拟搜索操作
+  setTimeout(() => {
+    let filteredData = cloneDeep(localTableData)
+    if (searchData.username) {
+      filteredData = filteredData.filter(item => item.username.includes(searchData.username))
+    }
+    if (searchData.phone) {
+      filteredData = filteredData.filter(item => item.phone.includes(searchData.phone))
+    }
+    tableData.value = filteredData
+  }, 500)
 }
 
 function resetSearch() {
@@ -116,8 +142,61 @@ function resetSearch() {
 }
 // #endregion
 
-// 监听分页参数的变化
-watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+// 行内编辑相关函数
+function startEditing(row: typeof localTableData[0], column: string) {
+  editingState.value = { rowId: row.id, column: column }
+  editingValue.value = row[column as keyof typeof row] as string
+}
+
+function cancelEditing() {
+  editingState.value = null
+  editingValue.value = ""
+}
+
+function saveEditing(row: typeof localTableData[0], column: string) {
+  let isValid = true
+  let errorMessage = ""
+
+  // 校验逻辑
+  if (column === "username") {
+    // 用户名不能重复
+    const isDuplicate = tableData.value.some(item => item.id !== row.id && item.username === editingValue.value)
+    if (isDuplicate) {
+      isValid = false
+      errorMessage = "用户名已存在"
+    }
+  } else if (column === "phone") {
+    // 手机号必须11位
+    if (!/^1\d{10}$/.test(editingValue.value)) {
+      isValid = false
+      errorMessage = "手机号必须为11位数字"
+    }
+  } else if (column === "email") {
+    // 邮箱必须包含@
+    if (!editingValue.value.includes("@")) {
+      isValid = false
+      errorMessage = "邮箱格式不正确"
+    }
+  }
+
+  if (isValid) {
+    // 保存修改
+    const index = tableData.value.findIndex(item => item.id === row.id)
+    if (index !== -1) {
+      tableData.value[index][column as keyof typeof tableData.value[0]] = editingValue.value
+    }
+    cancelEditing()
+  } else {
+    // 校验失败，弹出警告
+    ElMessage.error(errorMessage)
+  }
+}
+
+function handleEditKeyDown(event: KeyboardEvent, row: typeof localTableData[0], column: string) {
+  if (event.key === "Enter") {
+    saveEditing(row, column)
+  }
+}
 </script>
 
 <template>
@@ -168,7 +247,22 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
       <div class="table-wrapper">
         <el-table :data="tableData">
           <el-table-column type="selection" width="50" align="center" />
-          <el-table-column prop="username" label="用户名" align="center" />
+          <el-table-column prop="username" label="用户名" align="center">
+            <template #default="scope">
+              <div v-if="editingState?.rowId !== scope.row.id || editingState?.column !== 'username'" 
+                   class="edit-cell" 
+                   @click="startEditing(scope.row, 'username')">
+                <span>{{ scope.row.username }}</span>
+                <el-icon size="16" class="edit-icon"><Edit /></el-icon>
+              </div>
+              <el-input v-else 
+                        v-model="editingValue" 
+                        size="small" 
+                        @blur="saveEditing(scope.row, 'username')"
+                        @keydown="handleEditKeyDown($event, scope.row, 'username')"
+                        autofocus />
+            </template>
+          </el-table-column>
           <el-table-column prop="roles" label="角色" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
@@ -179,8 +273,34 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
+          <el-table-column prop="phone" label="手机号" align="center">
+            <template #default="scope">
+              <div v-if="editingState?.rowId !== scope.row.id || editingState?.column !== 'phone'" class="edit-cell" @click="startEditing(scope.row, 'phone')">
+                  <span>{{ scope.row.phone }}</span>
+                  <el-icon size="16" class="edit-icon"><Edit /></el-icon>
+                </div>
+              <el-input v-else 
+                        v-model="editingValue" 
+                        size="small" 
+                        @blur="saveEditing(scope.row, 'phone')"
+                        @keydown="handleEditKeyDown($event, scope.row, 'phone')"
+                        autofocus />
+            </template>
+          </el-table-column>
+          <el-table-column prop="email" label="邮箱" align="center">
+            <template #default="scope">
+              <div v-if="editingState?.rowId !== scope.row.id || editingState?.column !== 'email'" class="edit-cell" @click="startEditing(scope.row, 'email')">
+                  <span>{{ scope.row.email }}</span>
+                  <el-icon size="16" class="edit-icon"><Edit /></el-icon>
+                </div>
+              <el-input v-else 
+                        v-model="editingValue" 
+                        size="small" 
+                        @blur="saveEditing(scope.row, 'email')"
+                        @keydown="handleEditKeyDown($event, scope.row, 'email')"
+                        autofocus />
+            </template>
+          </el-table-column>
           <el-table-column prop="status" label="状态" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
@@ -204,18 +324,7 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           </el-table-column>
         </el-table>
       </div>
-      <div class="pager-wrapper">
-        <el-pagination
-          background
-          :layout="paginationData.layout"
-          :page-sizes="paginationData.pageSizes"
-          :total="paginationData.total"
-          :page-size="paginationData.pageSize"
-          :current-page="paginationData.currentPage"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
-      </div>
+
     </el-card>
     <!-- 新增/修改 -->
     <el-dialog
@@ -266,8 +375,27 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
   margin-bottom: 20px;
 }
 
-.pager-wrapper {
+.edit-cell {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  transition: background-color 0.2s;
+
+  &:hover {
+    background-color: #f5f5f5;
+  }
+}
+
+.edit-icon {
+  color: #909399;
+  transition: color 0.2s;
+
+  .edit-cell:hover & {
+    color: #409eff;
+  }
 }
 </style>
