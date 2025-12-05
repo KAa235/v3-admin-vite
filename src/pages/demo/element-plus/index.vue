@@ -1,9 +1,6 @@
 <script lang="ts" setup>
-import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/type"
 import type { FormRules } from "element-plus"
-import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
-import { usePagination } from "@@/composables/usePagination"
-import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
+import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search, Edit } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
 
 defineOptions({
@@ -12,11 +9,10 @@ defineOptions({
 })
 
 const loading = ref<boolean>(false)
-
-const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
+const editInputRef = useTemplateRef("editInputRef")
 
 // #region 增
-const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
+const DEFAULT_FORM_DATA = {
   id: undefined,
   username: "",
   password: ""
@@ -26,9 +22,9 @@ const dialogVisible = ref<boolean>(false)
 
 const formRef = useTemplateRef("formRef")
 
-const formData = ref<CreateOrUpdateTableRequestData>(cloneDeep(DEFAULT_FORM_DATA))
+const formData = ref(cloneDeep(DEFAULT_FORM_DATA))
 
-const formRules: FormRules<CreateOrUpdateTableRequestData> = {
+const formRules: FormRules = {
   username: [{ required: true, trigger: "blur", message: "请输入用户名" }],
   password: [{ required: true, trigger: "blur", message: "请输入密码" }]
 }
@@ -40,14 +36,13 @@ function handleCreateOrUpdate() {
       return
     }
     loading.value = true
-    const api = formData.value.id === undefined ? createTableDataApi : updateTableDataApi
-    api(formData.value).then(() => {
+    // 模拟创建或更新操作
+    setTimeout(() => {
       ElMessage.success("操作成功")
       dialogVisible.value = false
-      getTableData()
-    }).finally(() => {
+      resetForm()
       loading.value = false
-    })
+    }, 500)
   })
 }
 
@@ -58,29 +53,121 @@ function resetForm() {
 // #endregion
 
 // #region 删
-function handleDelete(row: TableData) {
+function handleDelete(row: any) {
   ElMessageBox.confirm(`正在删除用户：${row.username}，确认删除？`, "提示", {
     confirmButtonText: "确定",
     cancelButtonText: "取消",
     type: "warning"
   }).then(() => {
-    deleteTableDataApi(row.id).then(() => {
+    // 模拟删除操作
+    setTimeout(() => {
       ElMessage.success("删除成功")
-      getTableData()
-    })
+      loading.value = false
+    }, 500)
   })
 }
 // #endregion
 
 // #region 改
-function handleUpdate(row: TableData) {
+function handleUpdate(row: any) {
   dialogVisible.value = true
   formData.value = cloneDeep(row)
 }
 // #endregion
 
-// #region 查
-const tableData = ref<TableData[]>([])
+// #region 本地数据源
+const tableData = ref<any[]>([
+  {
+    id: 1,
+    username: "admin",
+    roles: "admin",
+    phone: "13800138000",
+    email: "admin@example.com",
+    status: true,
+    createTime: "2023-01-01 12:00:00"
+  },
+  {
+    id: 2,
+    username: "user1",
+    roles: "user",
+    phone: "13800138001",
+    email: "user1@example.com",
+    status: true,
+    createTime: "2023-01-02 12:00:00"
+  },
+  {
+    id: 3,
+    username: "user2",
+    roles: "user",
+    phone: "13800138002",
+    email: "user2@example.com",
+    status: true,
+    createTime: "2023-01-03 12:00:00"
+  },
+  {
+    id: 4,
+    username: "user3",
+    roles: "user",
+    phone: "13800138003",
+    email: "user3@example.com",
+    status: true,
+    createTime: "2023-01-04 12:00:00"
+  },
+  {
+    id: 5,
+    username: "user4",
+    roles: "user",
+    phone: "13800138004",
+    email: "user4@example.com",
+    status: true,
+    createTime: "2023-01-05 12:00:00"
+  },
+  {
+    id: 6,
+    username: "user5",
+    roles: "user",
+    phone: "13800138005",
+    email: "user5@example.com",
+    status: true,
+    createTime: "2023-01-06 12:00:00"
+  },
+  {
+    id: 7,
+    username: "user6",
+    roles: "user",
+    phone: "13800138006",
+    email: "user6@example.com",
+    status: true,
+    createTime: "2023-01-07 12:00:00"
+  },
+  {
+    id: 8,
+    username: "user7",
+    roles: "user",
+    phone: "13800138007",
+    email: "user7@example.com",
+    status: true,
+    createTime: "2023-01-08 12:00:00"
+  },
+  {
+    id: 9,
+    username: "user8",
+    roles: "user",
+    phone: "13800138008",
+    email: "user8@example.com",
+    status: true,
+    createTime: "2023-01-09 12:00:00"
+  },
+  {
+    id: 10,
+    username: "user9",
+    roles: "user",
+    phone: "13800138009",
+    email: "user9@example.com",
+    status: true,
+    createTime: "2023-01-10 12:00:00"
+  }
+])
 
 const searchFormRef = useTemplateRef("searchFormRef")
 
@@ -89,25 +176,94 @@ const searchData = reactive({
   phone: ""
 })
 
-function getTableData() {
-  loading.value = true
-  getTableDataApi({
-    currentPage: paginationData.currentPage,
-    size: paginationData.pageSize,
-    username: searchData.username,
-    phone: searchData.phone
-  }).then(({ data }) => {
-    paginationData.total = data.total
-    tableData.value = data.list
-  }).catch(() => {
-    tableData.value = []
-  }).finally(() => {
-    loading.value = false
-  })
+// 编辑状态管理
+const editingCell = ref<{ rowIndex: number; column: string } | null>(null)
+const editValue = ref("")
+const originalValue = ref("")
+
+// 开始编辑
+function startEditing(rowIndex: number, column: string, value: string) {
+  editingCell.value = { rowIndex, column }
+  editValue.value = value
+  originalValue.value = value
 }
 
+// 结束编辑
+function endEditing(save: boolean = true) {
+  if (editingCell.value) {
+    const { rowIndex, column } = editingCell.value
+    if (save) {
+      // 校验
+      let isValid = true
+      let errorMessage = ""
+
+      if (column === "username") {
+        // 用户名不能重复
+        const isDuplicate = tableData.value.some((row, index) => 
+          index !== rowIndex && row.username === editValue.value
+        )
+        if (isDuplicate) {
+          isValid = false
+          errorMessage = "用户名不能重复"
+        }
+      } else if (column === "phone") {
+        // 手机号必须11位
+        if (!/^1[3-9]\d{9}$/.test(editValue.value)) {
+          isValid = false
+          errorMessage = "手机号必须11位"
+        }
+      } else if (column === "email") {
+        // 邮箱必须包含@
+        if (!editValue.value.includes("@")) {
+          isValid = false
+          errorMessage = "邮箱必须包含@"
+        }
+      }
+
+      if (isValid) {
+        // 更新数据
+        tableData.value[rowIndex][column] = editValue.value
+        editingCell.value = null
+      } else {
+        // 校验失败
+        ElMessage.error(errorMessage)
+      }
+    } else {
+      // 取消编辑，恢复原值
+      editingCell.value = null
+    }
+  }
+}
+
+// 监听点击外部
+onMounted(() => {
+  document.addEventListener("click", (e) => {
+    if (editingCell.value) {
+      const target = e.target as HTMLElement
+      if (!target.closest(".el-input__inner") && !target.closest(".el-icon-edit")) {
+        endEditing()
+      }
+    }
+  })
+})
+
+// 监听键盘事件
+onMounted(() => {
+  document.addEventListener("keydown", (e) => {
+    if (editingCell.value && e.key === "Enter") {
+      endEditing()
+    } else if (editingCell.value && e.key === "Escape") {
+      endEditing(false)
+    }
+  })
+})
+
 function handleSearch() {
-  paginationData.currentPage === 1 ? getTableData() : (paginationData.currentPage = 1)
+  // 模拟搜索操作
+  loading.value = true
+  setTimeout(() => {
+    loading.value = false
+  }, 500)
 }
 
 function resetSearch() {
@@ -115,9 +271,6 @@ function resetSearch() {
   handleSearch()
 }
 // #endregion
-
-// 监听分页参数的变化
-watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
 </script>
 
 <template>
@@ -125,7 +278,7 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
     <el-alert
       title="数据来源"
       type="success"
-      description="由 Apifox 提供在线 Mock，数据不具备真实性，仅供简单的 CRUD 操作演示"
+      description="本地模拟数据，仅供简单的 CRUD 操作演示"
       show-icon
     />
     <el-card v-loading="loading" shadow="never" class="search-wrapper">
@@ -161,14 +314,33 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
             <el-button type="primary" :icon="Download" circle />
           </el-tooltip>
           <el-tooltip content="刷新当前页">
-            <el-button type="primary" :icon="RefreshRight" circle @click="getTableData" />
+            <el-button type="primary" :icon="RefreshRight" circle />
           </el-tooltip>
         </div>
       </div>
       <div class="table-wrapper">
         <el-table :data="tableData">
           <el-table-column type="selection" width="50" align="center" />
-          <el-table-column prop="username" label="用户名" align="center" />
+          <el-table-column label="用户名" align="center">
+            <template #default="scope">
+              <div class="editable-cell" @click="startEditing(scope.index, 'username', scope.row.username)">
+                <span v-if="!(editingCell.value?.rowIndex === scope.index && editingCell.value?.column === 'username')">
+                  {{ scope.row.username }}
+                </span>
+                <el-input
+                  v-else
+                  v-model="editValue"
+                  ref="editInputRef"
+                  @blur="endEditing"
+                  @keyup.enter="endEditing"
+                  @keyup.esc="endEditing(false)"
+                  class="edit-input"
+                  autofocus
+                />
+                <el-icon class="edit-icon" :icon="Edit" />
+              </div>
+            </template>
+          </el-table-column>
           <el-table-column prop="roles" label="角色" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
@@ -179,8 +351,46 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
+          <el-table-column label="手机号" align="center">
+            <template #default="scope">
+              <div class="editable-cell" @click="startEditing(scope.index, 'phone', scope.row.phone)">
+                <span v-if="!(editingCell.value?.rowIndex === scope.index && editingCell.value?.column === 'phone')">
+                  {{ scope.row.phone }}
+                </span>
+                <el-input
+                  v-else
+                  v-model="editValue"
+                  ref="editInputRef"
+                  @blur="endEditing"
+                  @keyup.enter="endEditing"
+                  @keyup.esc="endEditing(false)"
+                  class="edit-input"
+                  autofocus
+                />
+                <el-icon class="edit-icon" :icon="Edit" />
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="邮箱" align="center">
+            <template #default="scope">
+              <div class="editable-cell" @click="startEditing(scope.index, 'email', scope.row.email)">
+                <span v-if="!(editingCell.value?.rowIndex === scope.index && editingCell.value?.column === 'email')">
+                  {{ scope.row.email }}
+                </span>
+                <el-input
+                  v-else
+                  v-model="editValue"
+                  ref="editInputRef"
+                  @blur="endEditing"
+                  @keyup.enter="endEditing"
+                  @keyup.esc="endEditing(false)"
+                  class="edit-input"
+                  autofocus
+                />
+                <el-icon class="edit-icon" :icon="Edit" />
+              </div>
+            </template>
+          </el-table-column>
           <el-table-column prop="status" label="状态" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
@@ -203,18 +413,6 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
             </template>
           </el-table-column>
         </el-table>
-      </div>
-      <div class="pager-wrapper">
-        <el-pagination
-          background
-          :layout="paginationData.layout"
-          :page-sizes="paginationData.pageSizes"
-          :total="paginationData.total"
-          :page-size="paginationData.pageSize"
-          :current-page="paginationData.currentPage"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
       </div>
     </el-card>
     <!-- 新增/修改 -->
@@ -266,8 +464,37 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
   margin-bottom: 20px;
 }
 
-.pager-wrapper {
+.editable-cell {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  min-height: 40px;
+  padding: 8px 0;
+
+  .edit-icon {
+    margin-left: 5px;
+    color: #909399;
+    font-size: 14px;
+    transition: color 0.3s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    &:hover {
+      color: #409eff;
+    }
+  }
+
+  .edit-input {
+    width: 150px;
+    margin: 0;
+  }
+
+  span {
+    flex: 1;
+    text-align: center;
+  }
 }
 </style>
