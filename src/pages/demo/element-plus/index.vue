@@ -1,10 +1,8 @@
 <script lang="ts" setup>
-import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/type"
 import type { FormRules } from "element-plus"
-import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
-import { usePagination } from "@@/composables/usePagination"
 import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
+import { Sortable } from 'sortablejs'
 
 defineOptions({
   // 命名当前组件
@@ -13,10 +11,34 @@ defineOptions({
 
 const loading = ref<boolean>(false)
 
-const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
+// 定义用户数据类型
+interface TableData {
+  id: number
+  serialNumber: number
+  username: string
+  roles: string
+  phone: string
+  email: string
+  status: boolean
+  createTime: string
+}
+
+// 本地定义15条用户数据
+const mockTableData: TableData[] = Array.from({ length: 15 }, (_, index) => ({
+  id: index + 1,
+  serialNumber: index + 1,
+  username: `user${index + 1}`,
+  roles: index % 2 === 0 ? 'admin' : 'user',
+  phone: `138${String(index + 100000000).slice(-8)}`,
+  email: `user${index + 1}@example.com`,
+  status: index % 3 !== 0,
+  createTime: new Date(Date.now() - index * 86400000).toISOString().slice(0, 19).replace('T', ' ')
+}))
+
+const tableData = ref<TableData[]>(cloneDeep(mockTableData))
 
 // #region 增
-const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
+const DEFAULT_FORM_DATA = {
   id: undefined,
   username: "",
   password: ""
@@ -26,9 +48,9 @@ const dialogVisible = ref<boolean>(false)
 
 const formRef = useTemplateRef("formRef")
 
-const formData = ref<CreateOrUpdateTableRequestData>(cloneDeep(DEFAULT_FORM_DATA))
+const formData = ref(cloneDeep(DEFAULT_FORM_DATA))
 
-const formRules: FormRules<CreateOrUpdateTableRequestData> = {
+const formRules: FormRules<any> = {
   username: [{ required: true, trigger: "blur", message: "请输入用户名" }],
   password: [{ required: true, trigger: "blur", message: "请输入密码" }]
 }
@@ -39,15 +61,9 @@ function handleCreateOrUpdate() {
       ElMessage.error("表单校验不通过")
       return
     }
-    loading.value = true
-    const api = formData.value.id === undefined ? createTableDataApi : updateTableDataApi
-    api(formData.value).then(() => {
-      ElMessage.success("操作成功")
-      dialogVisible.value = false
-      getTableData()
-    }).finally(() => {
-      loading.value = false
-    })
+    ElMessage.success("操作成功")
+    dialogVisible.value = false
+    resetForm()
   })
 }
 
@@ -64,10 +80,7 @@ function handleDelete(row: TableData) {
     cancelButtonText: "取消",
     type: "warning"
   }).then(() => {
-    deleteTableDataApi(row.id).then(() => {
-      ElMessage.success("删除成功")
-      getTableData()
-    })
+    ElMessage.success("删除成功")
   })
 }
 // #endregion
@@ -80,8 +93,6 @@ function handleUpdate(row: TableData) {
 // #endregion
 
 // #region 查
-const tableData = ref<TableData[]>([])
-
 const searchFormRef = useTemplateRef("searchFormRef")
 
 const searchData = reactive({
@@ -89,25 +100,8 @@ const searchData = reactive({
   phone: ""
 })
 
-function getTableData() {
-  loading.value = true
-  getTableDataApi({
-    currentPage: paginationData.currentPage,
-    size: paginationData.pageSize,
-    username: searchData.username,
-    phone: searchData.phone
-  }).then(({ data }) => {
-    paginationData.total = data.total
-    tableData.value = data.list
-  }).catch(() => {
-    tableData.value = []
-  }).finally(() => {
-    loading.value = false
-  })
-}
-
 function handleSearch() {
-  paginationData.currentPage === 1 ? getTableData() : (paginationData.currentPage = 1)
+  console.log("搜索功能")
 }
 
 function resetSearch() {
@@ -116,8 +110,28 @@ function resetSearch() {
 }
 // #endregion
 
-// 监听分页参数的变化
-watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+// 实现拖拽排序
+onMounted(() => {
+  const table = document.querySelector('.el-table__body-wrapper tbody')
+  if (table) {
+    new Sortable(table, {
+      animation: 150,
+      onEnd: (evt) => {
+        if (evt.oldIndex !== undefined && evt.newIndex !== undefined) {
+          // 移动数据
+          const movedItem = tableData.value.splice(evt.oldIndex, 1)[0]
+          tableData.value.splice(evt.newIndex, 0, movedItem)
+          // 更新所有行的序号
+          for (let i = 0; i < tableData.value.length; i++) {
+            tableData.value[i].serialNumber = i + 1
+          }
+          // 强制刷新数组以触发响应式更新
+          tableData.value = [...tableData.value]
+        }
+      }
+    })
+  }
+})
 </script>
 
 <template>
@@ -168,6 +182,7 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
       <div class="table-wrapper">
         <el-table :data="tableData">
           <el-table-column type="selection" width="50" align="center" />
+          <el-table-column prop="serialNumber" label="序号" align="center" width="80" />
           <el-table-column prop="username" label="用户名" align="center" />
           <el-table-column prop="roles" label="角色" align="center">
             <template #default="scope">
@@ -203,18 +218,6 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
             </template>
           </el-table-column>
         </el-table>
-      </div>
-      <div class="pager-wrapper">
-        <el-pagination
-          background
-          :layout="paginationData.layout"
-          :page-sizes="paginationData.pageSizes"
-          :total="paginationData.total"
-          :page-size="paginationData.pageSize"
-          :current-page="paginationData.currentPage"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
       </div>
     </el-card>
     <!-- 新增/修改 -->
