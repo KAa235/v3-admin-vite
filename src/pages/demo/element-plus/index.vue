@@ -1,6 +1,5 @@
 <script lang="ts" setup>
 import type { FormRules } from "element-plus"
-import { usePagination } from "@@/composables/usePagination"
 import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
 import * as XLSX from 'xlsx'
@@ -21,7 +20,7 @@ interface TableData {
   createTime: string
 }
 
-// 本地定义15条用户数据
+// 本地用户数据常量数组（15条）
 const mockUserData: TableData[] = [
   { id: 1, username: '张三', roles: 'admin', phone: '13800138001', email: 'zhangsan@example.com', status: true, createTime: '2023-01-01 10:00:00' },
   { id: 2, username: '李四', roles: 'user', phone: '13800138002', email: 'lisi@example.com', status: true, createTime: '2023-01-02 11:00:00' },
@@ -31,32 +30,69 @@ const mockUserData: TableData[] = [
   { id: 6, username: '周八', roles: 'user', phone: '13800138006', email: 'zhouba@example.com', status: false, createTime: '2023-01-06 15:00:00' },
   { id: 7, username: '吴九', roles: 'admin', phone: '13800138007', email: 'wujiu@example.com', status: true, createTime: '2023-01-07 16:00:00' },
   { id: 8, username: '郑十', roles: 'user', phone: '13800138008', email: 'zhengshi@example.com', status: true, createTime: '2023-01-08 17:00:00' },
-  { id: 9, username: '刘一', roles: 'user', phone: '13800138009', email: 'liuyi@example.com', status: true, createTime: '2023-01-09 18:00:00' },
+  { id: 9, username: '冯一', roles: 'user', phone: '13800138009', email: 'fengyi@example.com', status: true, createTime: '2023-01-09 18:00:00' },
   { id: 10, username: '陈二', roles: 'admin', phone: '13800138010', email: 'chener@example.com', status: false, createTime: '2023-01-10 19:00:00' },
-  { id: 11, username: '杨三', roles: 'user', phone: '13800138011', email: 'yangsan@example.com', status: true, createTime: '2023-01-11 20:00:00' },
-  { id: 12, username: '黄四', roles: 'user', phone: '13800138012', email: 'huangsi@example.com', status: true, createTime: '2023-01-12 21:00:00' },
-  { id: 13, username: '朱五', roles: 'admin', phone: '13800138013', email: 'zhuwu@example.com', status: true, createTime: '2023-01-13 22:00:00' },
-  { id: 14, username: '林六', roles: 'user', phone: '13800138014', email: 'linliu@example.com', status: false, createTime: '2023-01-14 23:00:00' },
-  { id: 15, username: '何七', roles: 'user', phone: '13800138015', email: 'heqi@example.com', status: true, createTime: '2023-01-15 00:00:00' }
+  { id: 11, username: '褚三', roles: 'user', phone: '13800138011', email: 'chusan@example.com', status: true, createTime: '2023-01-11 20:00:00' },
+  { id: 12, username: '卫四', roles: 'user', phone: '13800138012', email: 'weisi@example.com', status: true, createTime: '2023-01-12 21:00:00' },
+  { id: 13, username: '蒋五', roles: 'admin', phone: '13800138013', email: 'jiangwu@example.com', status: true, createTime: '2023-01-13 22:00:00' },
+  { id: 14, username: '沈六', roles: 'user', phone: '13800138014', email: 'shenliu@example.com', status: false, createTime: '2023-01-14 23:00:00' },
+  { id: 15, username: '韩七', roles: 'user', phone: '13800138015', email: 'hanqi@example.com', status: true, createTime: '2023-01-15 00:00:00' }
 ]
 
 const loading = ref<boolean>(false)
 
-const { paginationData, handleCurrentChange, handleSizeChange } = usePagination({ 
-  total: mockUserData.length,
+// 分页数据
+const paginationData = reactive({
+  currentPage: 1,
   pageSize: 5,
-  layout: "total, prev, pager, next, jumper" 
+  total: mockUserData.length,
+  layout: 'total, prev, pager, next, jumper'
 })
 
-// #region 增
-interface CreateOrUpdateTableRequestData {
-  id?: number
-  username: string
-  password: string
+const tableData = ref<TableData[]>([])
+const selectedData = ref<TableData[]>([])
+
+// 用于跟踪所有已选择的记录ID
+const selectedRowKeys = ref<number[]>([])
+
+// 前端分页处理
+function paginateData() {
+  const start = (paginationData.currentPage - 1) * paginationData.pageSize
+  const end = start + paginationData.pageSize
+  tableData.value = mockUserData.slice(start, end)
 }
 
-const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
-  id: undefined,
+// 处理选择变化
+function handleSelectionChange(val: TableData[]) {
+  // 更新已选择的记录
+  selectedData.value = []
+  selectedRowKeys.value = []
+  // 遍历所有用户数据，找到所有被选择的记录
+  for (const user of mockUserData) {
+    for (const selected of val) {
+      if (user.id === selected.id) {
+        selectedData.value.push(user)
+        selectedRowKeys.value.push(user.id)
+        break
+      }
+    }
+  }
+}
+
+// 用于判断当前行是否被选择
+function isSelected(row: TableData) {
+  return selectedRowKeys.value.includes(row.id)
+}
+
+// 分页变化处理
+function handleCurrentChange(val: number) {
+  paginationData.currentPage = val
+  paginateData()
+}
+
+// #region 增
+const DEFAULT_FORM_DATA = {
+  id: undefined as number | undefined,
   username: "",
   password: ""
 }
@@ -65,9 +101,9 @@ const dialogVisible = ref<boolean>(false)
 
 const formRef = useTemplateRef("formRef")
 
-const formData = ref<CreateOrUpdateTableRequestData>(cloneDeep(DEFAULT_FORM_DATA))
+const formData = ref(cloneDeep(DEFAULT_FORM_DATA))
 
-const formRules: FormRules<CreateOrUpdateTableRequestData> = {
+const formRules: FormRules<any> = {
   username: [{ required: true, trigger: "blur", message: "请输入用户名" }],
   password: [{ required: true, trigger: "blur", message: "请输入密码" }]
 }
@@ -80,7 +116,7 @@ function handleCreateOrUpdate() {
     }
     ElMessage.success("操作成功")
     dialogVisible.value = false
-    getTableData()
+    resetForm()
   })
 }
 
@@ -98,7 +134,6 @@ function handleDelete(row: TableData) {
     type: "warning"
   }).then(() => {
     ElMessage.success("删除成功")
-    getTableData()
   })
 }
 // #endregion
@@ -106,13 +141,11 @@ function handleDelete(row: TableData) {
 // #region 改
 function handleUpdate(row: TableData) {
   dialogVisible.value = true
-  formData.value = cloneDeep(row)
+  formData.value = { ...cloneDeep(row), password: "" }
 }
 // #endregion
 
 // #region 查
-const tableData = ref<TableData[]>([])
-
 const searchFormRef = useTemplateRef("searchFormRef")
 
 const searchData = reactive({
@@ -120,18 +153,8 @@ const searchData = reactive({
   phone: ""
 })
 
-// 前端分页处理
-function getTableData() {
-  const startIndex = (paginationData.currentPage - 1) * paginationData.pageSize
-  const endIndex = startIndex + paginationData.pageSize
-  tableData.value = mockUserData.slice(startIndex, endIndex)
-  
-  // 保持选择状态同步
-  selectedData.value = mockUserData.filter(item => selectedIds.value.has(item.id))
-}
-
 function handleSearch() {
-  paginationData.currentPage === 1 ? getTableData() : (paginationData.currentPage = 1)
+  ElMessage.info("搜索功能已保留，如需实现请根据本地数据筛选")
 }
 
 function resetSearch() {
@@ -140,43 +163,18 @@ function resetSearch() {
 }
 // #endregion
 
-// 表格选择项（用于跨页保存选择状态）
-const selectedData = ref<TableData[]>([])
-const selectedIds = ref<Set<number>>(new Set())
-
-// 处理表格选择变化
-function handleSelectionChange(selection: TableData[]) {
-  // 更新当前页的选择状态
-  const currentPageIds = tableData.value.map(item => item.id)
-  
-  // 移除当前页之前选择的项
-  selectedIds.value.forEach(id => {
-    if (currentPageIds.includes(id)) {
-      selectedIds.value.delete(id)
-    }
-  })
-  
-  // 添加当前页新选择的项
-  selection.forEach(item => {
-    selectedIds.value.add(item.id)
-  })
-  
-  // 更新 selectedData
-  selectedData.value = mockUserData.filter(item => selectedIds.value.has(item.id))
-}
-
-// 表格行选中状态判断
-function isRowSelected(row: TableData) {
-  return selectedIds.value.has(row.id)
+// 更新选择数据
+function updateSelection() {
+  selectedData.value = mockUserData.filter(user => selectedRowKeys.value.includes(user.id))
 }
 
 // 导出Excel功能
 function exportToExcel() {
   if (selectedData.value.length === 0) {
-    ElMessage({ type: 'error', message: '请选择要导出的数据' })
+    ElMessage.error("请选择要导出的数据")
     return
   }
-  // 转换数据格式
+  // 准备导出数据
   const exportData = selectedData.value.map(item => ({
     用户名: item.username,
     角色: item.roles,
@@ -185,14 +183,16 @@ function exportToExcel() {
     状态: item.status ? '启用' : '禁用',
     创建时间: item.createTime
   }))
+  // 创建工作簿和工作表
   const worksheet = XLSX.utils.json_to_sheet(exportData)
   const workbook = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(workbook, worksheet, '用户列表')
+  // 导出文件
   XLSX.writeFile(workbook, 'user_list.xlsx')
 }
 
-// 监听分页参数的变化
-watch([() => paginationData.currentPage], getTableData, { immediate: true })
+// 初始化数据
+paginateData()
 </script>
 
 <template>
@@ -200,7 +200,7 @@ watch([() => paginationData.currentPage], getTableData, { immediate: true })
     <el-alert
       title="数据来源"
       type="success"
-      description="本地模拟数据，包含15条用户信息，仅供演示使用"
+      description="由 Apifox 提供在线 Mock，数据不具备真实性，仅供简单的 CRUD 操作演示"
       show-icon
     />
     <el-card v-loading="loading" shadow="never" class="search-wrapper">
@@ -236,14 +236,13 @@ watch([() => paginationData.currentPage], getTableData, { immediate: true })
             <el-button type="primary" :icon="Download" circle />
           </el-tooltip>
           <el-tooltip content="刷新当前页">
-            <el-button type="primary" :icon="RefreshRight" circle @click="getTableData" />
+            <el-button type="primary" :icon="RefreshRight" circle @click="paginateData" />
           </el-tooltip>
         </div>
       </div>
       <div class="table-wrapper">
-        <el-table :data="tableData" @selection-change="handleSelectionChange">
+        <el-table :data="tableData" @selection-change="handleSelectionChange" row-key="id">
           <el-table-column type="selection" width="50" align="center" :reserve-selection="true" />
-
           <el-table-column prop="username" label="用户名" align="center" />
           <el-table-column prop="roles" label="角色" align="center">
             <template #default="scope">
@@ -291,7 +290,6 @@ watch([() => paginationData.currentPage], getTableData, { immediate: true })
           :page-size="paginationData.pageSize"
           :current-page="paginationData.currentPage"
           @current-change="handleCurrentChange"
-          @size-change="handleSizeChange"
         />
       </div>
     </el-card>
@@ -347,7 +345,5 @@ watch([() => paginationData.currentPage], getTableData, { immediate: true })
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
-  gap: 16px;
-  align-items: center;
 }
 </style>
