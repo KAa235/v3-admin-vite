@@ -1,22 +1,100 @@
 <script lang="ts" setup>
-import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/type"
 import type { FormRules } from "element-plus"
-import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
-import { usePagination } from "@@/composables/usePagination"
 import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
+import * as XLSX from "xlsx"
 
 defineOptions({
   // 命名当前组件
   name: "ElementPlus"
 })
 
+// 定义用户数据类型
+interface TableData {
+  id: number
+  username: string
+  roles: string
+  phone: string
+  email: string
+  status: boolean
+  createTime: string
+  password?: string
+}
+
 const loading = ref<boolean>(false)
 
-const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
+// 本地用户数据常量数组（15条）
+const mockUserData: TableData[] = [
+  { id: 1, username: "张三", roles: "admin", phone: "13800138001", email: "zhangsan@example.com", status: true, createTime: "2023-01-01 10:00:00" },
+  { id: 2, username: "李四", roles: "user", phone: "13800138002", email: "lisi@example.com", status: true, createTime: "2023-01-02 11:00:00" },
+  { id: 3, username: "王五", roles: "user", phone: "13800138003", email: "wangwu@example.com", status: false, createTime: "2023-01-03 12:00:00" },
+  { id: 4, username: "赵六", roles: "admin", phone: "13800138004", email: "zhaoliu@example.com", status: true, createTime: "2023-01-04 13:00:00" },
+  { id: 5, username: "孙七", roles: "user", phone: "13800138005", email: "sunqi@example.com", status: true, createTime: "2023-01-05 14:00:00" },
+  { id: 6, username: "周八", roles: "user", phone: "13800138006", email: "zhouba@example.com", status: true, createTime: "2023-01-06 15:00:00" },
+  { id: 7, username: "吴九", roles: "admin", phone: "13800138007", email: "wujiu@example.com", status: false, createTime: "2023-01-07 16:00:00" },
+  { id: 8, username: "郑十", roles: "user", phone: "13800138008", email: "zhengshi@example.com", status: true, createTime: "2023-01-08 17:00:00" },
+  { id: 9, username: "冯一", roles: "user", phone: "13800138009", email: "fengyi@example.com", status: true, createTime: "2023-01-09 18:00:00" },
+  { id: 10, username: "陈二", roles: "admin", phone: "13800138010", email: "chener@example.com", status: true, createTime: "2023-01-10 19:00:00" },
+  { id: 11, username: "褚三", roles: "user", phone: "13800138011", email: "chusan@example.com", status: false, createTime: "2023-01-11 20:00:00" },
+  { id: 12, username: "卫四", roles: "user", phone: "13800138012", email: "weisi@example.com", status: true, createTime: "2023-01-12 21:00:00" },
+  { id: 13, username: "蒋五", roles: "admin", phone: "13800138013", email: "jiangwu@example.com", status: true, createTime: "2023-01-13 22:00:00" },
+  { id: 14, username: "沈六", roles: "user", phone: "13800138014", email: "shenliu@example.com", status: true, createTime: "2023-01-14 23:00:00" },
+  { id: 15, username: "韩七", roles: "user", phone: "13800138015", email: "hanqi@example.com", status: false, createTime: "2023-01-15 00:00:00" }
+]
+
+// 分页数据
+const paginationData = reactive({
+  currentPage: 1,
+  pageSize: 5,
+  total: mockUserData.length,
+  layout: "total, prev, pager, next, jumper"
+})
+
+// 当前表格数据
+const tableData = ref<TableData[]>([])
+
+// 选中的行数据
+const selectedRows = ref<TableData[]>([])
+
+// 计算当前页数据
+function getCurrentPageData() {
+  const start = (paginationData.currentPage - 1) * paginationData.pageSize
+  const end = start + paginationData.pageSize
+  tableData.value = mockUserData.slice(start, end)
+}
+
+// 分页事件处理
+function handleCurrentChange(val: number) {
+  paginationData.currentPage = val
+  getCurrentPageData()
+}
+
+// 处理表格选择变化
+function handleSelectionChange(rows: TableData[]) {
+  // 使用 Set 基于 id 去重，确保数据唯一性
+  const idSet = new Set<number>()
+  // 添加不在当前页的选中数据
+  selectedRows.value.forEach(item => {
+    const isCurrentPage = tableData.value.some(row => row.id === item.id)
+    if (!isCurrentPage) {
+      idSet.add(item.id)
+    }
+  })
+  // 添加当前页的选中数据
+  rows.forEach(row => {
+    idSet.add(row.id)
+  })
+  // 重新构建 selectedRows
+  selectedRows.value = mockUserData.filter(item => idSet.has(item.id))
+}
+
+// 表格行选择状态判断
+function rowSelection(row: TableData) {
+  return selectedRows.value.some(item => item.id === row.id)
+}
 
 // #region 增
-const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
+const DEFAULT_FORM_DATA = {
   id: undefined,
   username: "",
   password: ""
@@ -26,9 +104,9 @@ const dialogVisible = ref<boolean>(false)
 
 const formRef = useTemplateRef("formRef")
 
-const formData = ref<CreateOrUpdateTableRequestData>(cloneDeep(DEFAULT_FORM_DATA))
+const formData = ref<any>(cloneDeep(DEFAULT_FORM_DATA))
 
-const formRules: FormRules<CreateOrUpdateTableRequestData> = {
+const formRules: FormRules<any> = {
   username: [{ required: true, trigger: "blur", message: "请输入用户名" }],
   password: [{ required: true, trigger: "blur", message: "请输入密码" }]
 }
@@ -39,15 +117,9 @@ function handleCreateOrUpdate() {
       ElMessage.error("表单校验不通过")
       return
     }
-    loading.value = true
-    const api = formData.value.id === undefined ? createTableDataApi : updateTableDataApi
-    api(formData.value).then(() => {
-      ElMessage.success("操作成功")
-      dialogVisible.value = false
-      getTableData()
-    }).finally(() => {
-      loading.value = false
-    })
+    ElMessage.success("操作成功")
+    dialogVisible.value = false
+    resetForm()
   })
 }
 
@@ -64,10 +136,7 @@ function handleDelete(row: TableData) {
     cancelButtonText: "取消",
     type: "warning"
   }).then(() => {
-    deleteTableDataApi(row.id).then(() => {
-      ElMessage.success("删除成功")
-      getTableData()
-    })
+    ElMessage.success("删除成功")
   })
 }
 // #endregion
@@ -80,8 +149,6 @@ function handleUpdate(row: TableData) {
 // #endregion
 
 // #region 查
-const tableData = ref<TableData[]>([])
-
 const searchFormRef = useTemplateRef("searchFormRef")
 
 const searchData = reactive({
@@ -89,25 +156,8 @@ const searchData = reactive({
   phone: ""
 })
 
-function getTableData() {
-  loading.value = true
-  getTableDataApi({
-    currentPage: paginationData.currentPage,
-    size: paginationData.pageSize,
-    username: searchData.username,
-    phone: searchData.phone
-  }).then(({ data }) => {
-    paginationData.total = data.total
-    tableData.value = data.list
-  }).catch(() => {
-    tableData.value = []
-  }).finally(() => {
-    loading.value = false
-  })
-}
-
 function handleSearch() {
-  paginationData.currentPage === 1 ? getTableData() : (paginationData.currentPage = 1)
+  ElMessage.info("搜索功能待实现")
 }
 
 function resetSearch() {
@@ -116,8 +166,20 @@ function resetSearch() {
 }
 // #endregion
 
-// 监听分页参数的变化
-watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+// 导出Excel功能
+function exportToExcel() {
+  if (selectedRows.value.length === 0) {
+    ElMessage.error("请选择要导出的数据")
+    return
+  }
+  const worksheet = XLSX.utils.json_to_sheet(selectedRows.value)
+  const workbook = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(workbook, worksheet, "用户数据")
+  XLSX.writeFile(workbook, "user_list.xlsx")
+}
+
+// 初始化数据
+getCurrentPageData()
 </script>
 
 <template>
@@ -161,13 +223,13 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
             <el-button type="primary" :icon="Download" circle />
           </el-tooltip>
           <el-tooltip content="刷新当前页">
-            <el-button type="primary" :icon="RefreshRight" circle @click="getTableData" />
+            <el-button type="primary" :icon="RefreshRight" circle @click="getCurrentPageData" />
           </el-tooltip>
         </div>
       </div>
       <div class="table-wrapper">
-        <el-table :data="tableData">
-          <el-table-column type="selection" width="50" align="center" />
+        <el-table :data="tableData" :row-key="row => row.id" @selection-change="handleSelectionChange">
+          <el-table-column type="selection" width="50" align="center" :reserve-selection="true" />
           <el-table-column prop="username" label="用户名" align="center" />
           <el-table-column prop="roles" label="角色" align="center">
             <template #default="scope">
@@ -205,14 +267,15 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </el-table>
       </div>
       <div class="pager-wrapper">
+        <el-button type="primary" :icon="Download" @click="exportToExcel">
+          导出 Excel
+        </el-button>
         <el-pagination
           background
           :layout="paginationData.layout"
-          :page-sizes="paginationData.pageSizes"
           :total="paginationData.total"
           :page-size="paginationData.pageSize"
           :current-page="paginationData.currentPage"
-          @size-change="handleSizeChange"
           @current-change="handleCurrentChange"
         />
       </div>
