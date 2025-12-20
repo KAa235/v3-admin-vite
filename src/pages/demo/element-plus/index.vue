@@ -1,10 +1,11 @@
 <script lang="ts" setup>
 import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/type"
 import type { FormRules } from "element-plus"
-import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
-import { usePagination } from "@@/composables/usePagination"
 import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
+// @ts-ignore
+import Sortable from 'sortablejs'
+import { onMounted, ref, reactive } from 'vue'
 
 defineOptions({
   // 命名当前组件
@@ -13,7 +14,25 @@ defineOptions({
 
 const loading = ref<boolean>(false)
 
-const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
+// #region 硬编码用户数据
+const tableData = ref<(TableData & { index: number })[]>([
+  { id: 1, index: 1, username: '张三', roles: 'admin', phone: '13800138001', email: 'zhangsan@example.com', status: true, createTime: '2023-01-01' },
+  { id: 2, index: 2, username: '李四', roles: 'user', phone: '13800138002', email: 'lisi@example.com', status: true, createTime: '2023-01-02' },
+  { id: 3, index: 3, username: '王五', roles: 'user', phone: '13800138003', email: 'wangwu@example.com', status: false, createTime: '2023-01-03' },
+  { id: 4, index: 4, username: '赵六', roles: 'admin', phone: '13800138004', email: 'zhaoliu@example.com', status: true, createTime: '2023-01-04' },
+  { id: 5, index: 5, username: '孙七', roles: 'user', phone: '13800138005', email: 'sunqi@example.com', status: true, createTime: '2023-01-05' },
+  { id: 6, index: 6, username: '周八', roles: 'user', phone: '13800138006', email: 'zhouba@example.com', status: true, createTime: '2023-01-06' },
+  { id: 7, index: 7, username: '吴九', roles: 'admin', phone: '13800138007', email: 'wujiu@example.com', status: false, createTime: '2023-01-07' },
+  { id: 8, index: 8, username: '郑十', roles: 'user', phone: '13800138008', email: 'zhengshi@example.com', status: true, createTime: '2023-01-08' },
+  { id: 9, index: 9, username: '冯十一', roles: 'user', phone: '13800138009', email: 'fengshiyi@example.com', status: true, createTime: '2023-01-09' },
+  { id: 10, index: 10, username: '陈十二', roles: 'admin', phone: '13800138010', email: 'chenshier@example.com', status: true, createTime: '2023-01-10' },
+  { id: 11, index: 11, username: '褚十三', roles: 'user', phone: '13800138011', email: 'chushisan@example.com', status: false, createTime: '2023-01-11' },
+  { id: 12, index: 12, username: '卫十四', roles: 'user', phone: '13800138012', email: 'weishisi@example.com', status: true, createTime: '2023-01-12' },
+  { id: 13, index: 13, username: '蒋十五', roles: 'admin', phone: '13800138013', email: 'jiangshiwu@example.com', status: true, createTime: '2023-01-13' },
+  { id: 14, index: 14, username: '沈十六', roles: 'user', phone: '13800138014', email: 'shenshiliu@example.com', status: true, createTime: '2023-01-14' },
+  { id: 15, index: 15, username: '韩十七', roles: 'user', phone: '13800138015', email: 'hanshiqi@example.com', status: true, createTime: '2023-01-15' }
+])
+// #endregion
 
 // #region 增
 const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
@@ -40,14 +59,10 @@ function handleCreateOrUpdate() {
       return
     }
     loading.value = true
-    const api = formData.value.id === undefined ? createTableDataApi : updateTableDataApi
-    api(formData.value).then(() => {
-      ElMessage.success("操作成功")
-      dialogVisible.value = false
-      getTableData()
-    }).finally(() => {
-      loading.value = false
-    })
+    // 这里可以添加新增/修改逻辑
+    ElMessage.success("操作成功")
+    dialogVisible.value = false
+    loading.value = false
   })
 }
 
@@ -64,10 +79,8 @@ function handleDelete(row: TableData) {
     cancelButtonText: "取消",
     type: "warning"
   }).then(() => {
-    deleteTableDataApi(row.id).then(() => {
-      ElMessage.success("删除成功")
-      getTableData()
-    })
+    // 这里可以添加删除逻辑
+    ElMessage.success("删除成功")
   })
 }
 // #endregion
@@ -80,8 +93,6 @@ function handleUpdate(row: TableData) {
 // #endregion
 
 // #region 查
-const tableData = ref<TableData[]>([])
-
 const searchFormRef = useTemplateRef("searchFormRef")
 
 const searchData = reactive({
@@ -89,25 +100,8 @@ const searchData = reactive({
   phone: ""
 })
 
-function getTableData() {
-  loading.value = true
-  getTableDataApi({
-    currentPage: paginationData.currentPage,
-    size: paginationData.pageSize,
-    username: searchData.username,
-    phone: searchData.phone
-  }).then(({ data }) => {
-    paginationData.total = data.total
-    tableData.value = data.list
-  }).catch(() => {
-    tableData.value = []
-  }).finally(() => {
-    loading.value = false
-  })
-}
-
 function handleSearch() {
-  paginationData.currentPage === 1 ? getTableData() : (paginationData.currentPage = 1)
+  // 这里可以添加搜索逻辑
 }
 
 function resetSearch() {
@@ -116,8 +110,35 @@ function resetSearch() {
 }
 // #endregion
 
-// 监听分页参数的变化
-watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+// #region 拖拽功能
+function initSortable() {
+  const el = document.querySelector('.el-table__body-wrapper tbody')
+  if (!el) return
+
+  const sortable = Sortable.create(el, {
+    animation: 150,
+    onEnd: (evt: any) => {
+      // 拖拽结束后更新数据顺序
+      const { oldIndex, newIndex } = evt
+      if (oldIndex !== undefined && newIndex !== undefined && oldIndex !== newIndex) {
+        // 移动数据
+        const movedItem = tableData.value.splice(oldIndex, 1)[0]
+        tableData.value.splice(newIndex, 0, movedItem)
+        // 更新序号
+        tableData.value.forEach((item, index) => {
+          item.index = index + 1
+        })
+        // 强制更新表格数据
+        tableData.value = [...tableData.value]
+      }
+    }
+  })
+}
+
+onMounted(() => {
+  initSortable()
+})
+// #endregion
 </script>
 
 <template>
@@ -161,13 +182,14 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
             <el-button type="primary" :icon="Download" circle />
           </el-tooltip>
           <el-tooltip content="刷新当前页">
-            <el-button type="primary" :icon="RefreshRight" circle @click="getTableData" />
+            <el-button type="primary" :icon="RefreshRight" circle />
           </el-tooltip>
         </div>
       </div>
       <div class="table-wrapper">
         <el-table :data="tableData">
           <el-table-column type="selection" width="50" align="center" />
+          <el-table-column prop="index" label="序号" align="center" width="80" />
           <el-table-column prop="username" label="用户名" align="center" />
           <el-table-column prop="roles" label="角色" align="center">
             <template #default="scope">
@@ -203,18 +225,6 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
             </template>
           </el-table-column>
         </el-table>
-      </div>
-      <div class="pager-wrapper">
-        <el-pagination
-          background
-          :layout="paginationData.layout"
-          :page-sizes="paginationData.pageSizes"
-          :total="paginationData.total"
-          :page-size="paginationData.pageSize"
-          :current-page="paginationData.currentPage"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
       </div>
     </el-card>
     <!-- 新增/修改 -->
