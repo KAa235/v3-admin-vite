@@ -23,6 +23,7 @@ export interface TableData {
   roles: string
   status: boolean
   username: string
+  serialNumber?: number
 }
 
 export type TableResponseData = ApiResponseData<{

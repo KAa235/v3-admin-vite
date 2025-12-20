@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@element-plus/icons-vue": "2.3.2",
+    "@types/sortablejs": "1.15.9",
     "axios": "1.12.2",
     "dayjs": "1.11.18",
     "element-plus": "2.11.4",
@@ -28,6 +29,7 @@
     "path-to-regexp": "8.3.0",
     "pinia": "3.0.3",
     "screenfull": "6.0.2",
+    "sortablejs": "1.15.6",
     "vue": "3.5.22",
     "vue-router": "4.5.1",
     "vxe-table": "4.6.25"
