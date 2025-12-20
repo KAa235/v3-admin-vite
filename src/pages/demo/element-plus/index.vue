@@ -1,10 +1,10 @@
 <script lang="ts" setup>
 import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/type"
 import type { FormRules } from "element-plus"
-import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
-import { usePagination } from "@@/composables/usePagination"
 import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
+import Sortable from "sortablejs"
+import { onMounted, ref } from "vue"
 
 defineOptions({
   // 命名当前组件
@@ -13,7 +13,21 @@ defineOptions({
 
 const loading = ref<boolean>(false)
 
-const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
+// #region 硬编码用户数据
+const mockTableData: TableData[] = Array.from({ length: 15 }, (_, index) => ({
+  id: index + 1,
+  username: `user${index + 1}`,
+  password: `password${index + 1}`,
+  roles: index % 2 === 0 ? "admin" : "user",
+  phone: `1380013800${index + 1}`,
+  email: `user${index + 1}@example.com`,
+  status: index % 3 !== 0,
+  createTime: new Date(Date.now() - index * 86400000).toISOString().slice(0, 19).replace('T', ' '),
+  serialNumber: index + 1
+}))
+
+const tableData = ref<TableData[]>(cloneDeep(mockTableData))
+// #endregion
 
 // #region 增
 const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
@@ -40,14 +54,10 @@ function handleCreateOrUpdate() {
       return
     }
     loading.value = true
-    const api = formData.value.id === undefined ? createTableDataApi : updateTableDataApi
-    api(formData.value).then(() => {
-      ElMessage.success("操作成功")
-      dialogVisible.value = false
-      getTableData()
-    }).finally(() => {
-      loading.value = false
-    })
+    // 这里可以根据需要修改为本地数据操作
+    ElMessage.success("操作成功")
+    dialogVisible.value = false
+    loading.value = false
   })
 }
 
@@ -64,10 +74,8 @@ function handleDelete(row: TableData) {
     cancelButtonText: "取消",
     type: "warning"
   }).then(() => {
-    deleteTableDataApi(row.id).then(() => {
-      ElMessage.success("删除成功")
-      getTableData()
-    })
+    // 这里可以根据需要修改为本地数据操作
+    ElMessage.success("删除成功")
   })
 }
 // #endregion
@@ -80,8 +88,6 @@ function handleUpdate(row: TableData) {
 // #endregion
 
 // #region 查
-const tableData = ref<TableData[]>([])
-
 const searchFormRef = useTemplateRef("searchFormRef")
 
 const searchData = reactive({
@@ -89,35 +95,44 @@ const searchData = reactive({
   phone: ""
 })
 
-function getTableData() {
-  loading.value = true
-  getTableDataApi({
-    currentPage: paginationData.currentPage,
-    size: paginationData.pageSize,
-    username: searchData.username,
-    phone: searchData.phone
-  }).then(({ data }) => {
-    paginationData.total = data.total
-    tableData.value = data.list
-  }).catch(() => {
-    tableData.value = []
-  }).finally(() => {
-    loading.value = false
-  })
-}
-
 function handleSearch() {
-  paginationData.currentPage === 1 ? getTableData() : (paginationData.currentPage = 1)
+  // 这里可以根据需要修改为本地数据搜索
+  console.log("搜索功能")
 }
 
 function resetSearch() {
   searchFormRef.value?.resetFields()
   handleSearch()
 }
-// #endregion
 
-// 监听分页参数的变化
-watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+// 初始化拖拽
+function initSortable() {
+  const el = document.querySelector(".el-table__body-wrapper tbody") as HTMLElement
+  if (!el) return
+
+  const sortable = new Sortable(el, {
+    animation: 150,
+    onEnd: (evt) => {
+      // 重新排序数据
+      const item = tableData.value.splice(evt.oldIndex!, 1)[0]
+      tableData.value.splice(evt.newIndex!, 0, item)
+      // 更新序号
+      updateSerialNumbers()
+    }
+  })
+}
+
+// 更新序号
+function updateSerialNumbers() {
+  tableData.value.forEach((row, index) => {
+    row.serialNumber = index + 1
+  })
+}
+
+onMounted(() => {
+  initSortable()
+})
+// #endregion
 </script>
 
 <template>
@@ -125,7 +140,7 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
     <el-alert
       title="数据来源"
       type="success"
-      description="由 Apifox 提供在线 Mock，数据不具备真实性，仅供简单的 CRUD 操作演示"
+      description="本地硬编码数据，支持拖拽排序"
       show-icon
     />
     <el-card v-loading="loading" shadow="never" class="search-wrapper">
@@ -161,13 +176,17 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
             <el-button type="primary" :icon="Download" circle />
           </el-tooltip>
           <el-tooltip content="刷新当前页">
-            <el-button type="primary" :icon="RefreshRight" circle @click="getTableData" />
+            <el-button type="primary" :icon="RefreshRight" circle />
           </el-tooltip>
         </div>
       </div>
       <div class="table-wrapper">
-        <el-table :data="tableData">
+        <el-table
+          :data="tableData"
+          row-key="id"
+        >
           <el-table-column type="selection" width="50" align="center" />
+          <el-table-column prop="serialNumber" label="序号" align="center" width="80" />
           <el-table-column prop="username" label="用户名" align="center" />
           <el-table-column prop="roles" label="角色" align="center">
             <template #default="scope">
@@ -203,18 +222,6 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
             </template>
           </el-table-column>
         </el-table>
-      </div>
-      <div class="pager-wrapper">
-        <el-pagination
-          background
-          :layout="paginationData.layout"
-          :page-sizes="paginationData.pageSizes"
-          :total="paginationData.total"
-          :page-size="paginationData.pageSize"
-          :current-page="paginationData.currentPage"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
       </div>
     </el-card>
     <!-- 新增/修改 -->
@@ -264,10 +271,5 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 
 .table-wrapper {
   margin-bottom: 20px;
-}
-
-.pager-wrapper {
-  display: flex;
-  justify-content: flex-end;
 }
 </style>
