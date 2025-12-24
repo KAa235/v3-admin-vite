@@ -2,9 +2,10 @@
 import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/type"
 import type { FormRules } from "element-plus"
 import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
-import { usePagination } from "@@/composables/usePagination"
 import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
+import { useSortable } from '@vueuse/integrations/useSortable'
+import { useElementBounding } from '@vueuse/core'
 
 defineOptions({
   // 命名当前组件
@@ -12,8 +13,6 @@ defineOptions({
 })
 
 const loading = ref<boolean>(false)
-
-const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
 
 // #region 增
 const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
@@ -79,8 +78,159 @@ function handleUpdate(row: TableData) {
 }
 // #endregion
 
-// #region 查
-const tableData = ref<TableData[]>([])
+// #region 本地数据定义
+const tableData = ref<TableData[]>([
+  {
+    id: 1,
+    username: 'admin',
+    password: '123456',
+    roles: 'admin',
+    phone: '13800138000',
+    email: 'admin@example.com',
+    status: true,
+    createTime: '2023-01-01 10:00:00'
+  },
+  {
+    id: 2,
+    username: 'user01',
+    password: '123456',
+    roles: 'user',
+    phone: '13800138001',
+    email: 'user01@example.com',
+    status: true,
+    createTime: '2023-01-02 10:00:00'
+  },
+  {
+    id: 3,
+    username: 'user02',
+    password: '123456',
+    roles: 'user',
+    phone: '13800138002',
+    email: 'user02@example.com',
+    status: true,
+    createTime: '2023-01-03 10:00:00'
+  },
+  {
+    id: 4,
+    username: 'user03',
+    password: '123456',
+    roles: 'user',
+    phone: '13800138003',
+    email: 'user03@example.com',
+    status: true,
+    createTime: '2023-01-04 10:00:00'
+  },
+  {
+    id: 5,
+    username: 'user04',
+    password: '123456',
+    roles: 'user',
+    phone: '13800138004',
+    email: 'user04@example.com',
+    status: true,
+    createTime: '2023-01-05 10:00:00'
+  },
+  {
+    id: 6,
+    username: 'user05',
+    password: '123456',
+    roles: 'user',
+    phone: '13800138005',
+    email: 'user05@example.com',
+    status: true,
+    createTime: '2023-01-06 10:00:00'
+  },
+  {
+    id: 7,
+    username: 'user06',
+    password: '123456',
+    roles: 'user',
+    phone: '13800138006',
+    email: 'user06@example.com',
+    status: true,
+    createTime: '2023-01-07 10:00:00'
+  },
+  {
+    id: 8,
+    username: 'user07',
+    password: '123456',
+    roles: 'user',
+    phone: '13800138007',
+    email: 'user07@example.com',
+    status: true,
+    createTime: '2023-01-08 10:00:00'
+  },
+  {
+    id: 9,
+    username: 'user08',
+    password: '123456',
+    roles: 'user',
+    phone: '13800138008',
+    email: 'user08@example.com',
+    status: true,
+    createTime: '2023-01-09 10:00:00'
+  },
+  {
+    id: 10,
+    username: 'user09',
+    password: '123456',
+    roles: 'user',
+    phone: '13800138009',
+    email: 'user09@example.com',
+    status: true,
+    createTime: '2023-01-10 10:00:00'
+  },
+  {
+    id: 11,
+    username: 'user10',
+    password: '123456',
+    roles: 'user',
+    phone: '13800138010',
+    email: 'user10@example.com',
+    status: true,
+    createTime: '2023-01-11 10:00:00'
+  },
+  {
+    id: 12,
+    username: 'user11',
+    password: '123456',
+    roles: 'user',
+    phone: '13800138011',
+    email: 'user11@example.com',
+    status: true,
+    createTime: '2023-01-12 10:00:00'
+  },
+  {
+    id: 13,
+    username: 'user12',
+    password: '123456',
+    roles: 'user',
+    phone: '13800138012',
+    email: 'user12@example.com',
+    status: true,
+    createTime: '2023-01-13 10:00:00'
+  },
+  {
+    id: 14,
+    username: 'user13',
+    password: '123456',
+    roles: 'user',
+    phone: '13800138013',
+    email: 'user13@example.com',
+    status: true,
+    createTime: '2023-01-14 10:00:00'
+  },
+  {
+    id: 15,
+    username: 'user14',
+    password: '123456',
+    roles: 'user',
+    phone: '13800138014',
+    email: 'user14@example.com',
+    status: true,
+    createTime: '2023-01-15 10:00:00'
+  }
+])
 
 const searchFormRef = useTemplateRef("searchFormRef")
 
@@ -89,25 +239,49 @@ const searchData = reactive({
   phone: ""
 })
 
-function getTableData() {
-  loading.value = true
-  getTableDataApi({
-    currentPage: paginationData.currentPage,
-    size: paginationData.pageSize,
-    username: searchData.username,
-    phone: searchData.phone
-  }).then(({ data }) => {
-    paginationData.total = data.total
-    tableData.value = data.list
-  }).catch(() => {
-    tableData.value = []
-  }).finally(() => {
-    loading.value = false
+// 拖拽排序功能
+const tableEl = ref<HTMLElement | null>(null)
+
+const { height } = useElementBounding(tableEl)
+
+watch(() => height.value, () => {
+  if (tableEl.value && height.value > 0) {
+    initSortable()
+  }
+})
+
+function initSortable() {
+  if (!tableEl.value || !tableEl.value.$el) return
+
+  const tbody = tableEl.value.$el.querySelector('.el-table__body-wrapper tbody') as HTMLElement
+  if (!tbody) return
+
+  useSortable(tbody, tableData, {
+    animation: 150,
+    handle: '.drag-handle',
+    onEnd: (evt) => {
+      const { oldIndex, newIndex } = evt
+      if (oldIndex !== undefined && newIndex !== undefined && oldIndex !== newIndex) {
+        // 数据已经被useSortable自动更新，不需要手动处理
+        // 序号会自动根据数组索引更新
+      }
+    }
   })
 }
 
+onMounted(() => {
+  nextTick(() => {
+    initSortable()
+  })
+})
+
+function getTableData() {
+  // 本地数据，无需调用API
+  loading.value = false
+}
+
 function handleSearch() {
-  paginationData.currentPage === 1 ? getTableData() : (paginationData.currentPage = 1)
+  // 本地数据，无需分页
 }
 
 function resetSearch() {
@@ -115,9 +289,6 @@ function resetSearch() {
   handleSearch()
 }
 // #endregion
-
-// 监听分页参数的变化
-watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
 </script>
 
 <template>
@@ -166,7 +337,13 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </div>
       </div>
       <div class="table-wrapper">
-        <el-table :data="tableData">
+        <el-table :data="tableData" ref="tableEl">
+          <el-table-column label="序号" width="60" align="center">
+            <template #default="scope">
+              <span class="drag-handle cursor-move mr-2">☰</span>
+              {{ scope.$index + 1 }}
+            </template>
+          </el-table-column>
           <el-table-column type="selection" width="50" align="center" />
           <el-table-column prop="username" label="用户名" align="center" />
           <el-table-column prop="roles" label="角色" align="center">
@@ -203,18 +380,6 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
             </template>
           </el-table-column>
         </el-table>
-      </div>
-      <div class="pager-wrapper">
-        <el-pagination
-          background
-          :layout="paginationData.layout"
-          :page-sizes="paginationData.pageSizes"
-          :total="paginationData.total"
-          :page-size="paginationData.pageSize"
-          :current-page="paginationData.currentPage"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
       </div>
     </el-card>
     <!-- 新增/修改 -->
@@ -269,5 +434,21 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.drag-handle {
+  cursor: move;
+  color: #909399;
+  font-size: 14px;
+  user-select: none;
+  transition: color 0.2s;
+  
+  &:hover {
+    color: #409eff;
+  }
+}
+
+.cursor-move {
+  cursor: move;
 }
 </style>
