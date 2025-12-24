@@ -1,9 +1,8 @@
 <script lang="ts" setup>
 import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/type"
 import type { FormRules } from "element-plus"
-import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
-import { usePagination } from "@@/composables/usePagination"
-import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
+import { createTableDataApi, deleteTableDataApi, updateTableDataApi } from "@@/apis/tables"
+import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search, List, Grid } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
 
 defineOptions({
@@ -13,7 +12,27 @@ defineOptions({
 
 const loading = ref<boolean>(false)
 
-const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
+// 硬编码的10条数据
+const mockTableData: TableData[] = [
+  { id: 1, username: "admin", password: "123456", roles: "admin", phone: "13800138000", email: "admin@example.com", status: true, createTime: "2024-01-01" },
+  { id: 2, username: "user1", password: "123456", roles: "user", phone: "13800138001", email: "user1@example.com", status: true, createTime: "2024-01-02" },
+  { id: 3, username: "user2", password: "123456", roles: "user", phone: "13800138002", email: "user2@example.com", status: false, createTime: "2024-01-03" },
+  { id: 4, username: "user3", password: "123456", roles: "user", phone: "13800138003", email: "user3@example.com", status: true, createTime: "2024-01-04" },
+  { id: 5, username: "user4", password: "123456", roles: "user", phone: "13800138004", email: "user4@example.com", status: false, createTime: "2024-01-05" },
+  { id: 6, username: "user5", password: "123456", roles: "user", phone: "13800138005", email: "user5@example.com", status: true, createTime: "2024-01-06" },
+  { id: 7, username: "user6", password: "123456", roles: "user", phone: "13800138006", email: "user6@example.com", status: true, createTime: "2024-01-07" },
+  { id: 8, username: "user7", password: "123456", roles: "user", phone: "13800138007", email: "user7@example.com", status: false, createTime: "2024-01-08" },
+  { id: 9, username: "user8", password: "123456", roles: "user", phone: "13800138008", email: "user8@example.com", status: true, createTime: "2024-01-09" },
+  { id: 10, username: "user9", password: "123456", roles: "user", phone: "13800138009", email: "user9@example.com", status: false, createTime: "2024-01-10" }
+]
+
+const tableData = ref<TableData[]>(cloneDeep(mockTableData))
+
+// 视图模式：list 或 card
+const viewMode = ref<string>("list")
+
+// 选中的卡片id
+const selectedCardId = ref<number | null>(null)
 
 // #region 增
 const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
@@ -40,14 +59,29 @@ function handleCreateOrUpdate() {
       return
     }
     loading.value = true
-    const api = formData.value.id === undefined ? createTableDataApi : updateTableDataApi
-    api(formData.value).then(() => {
+    setTimeout(() => {
+      if (formData.value.id === undefined) {
+        // 新增：生成新的id，添加到tableData
+        const newId = Math.max(...tableData.value.map(item => item.id)) + 1
+        const newItem = cloneDeep(formData.value) as TableData
+        newItem.id = newId
+        newItem.roles = "user"
+        newItem.phone = `13800138${newId.toString().padStart(3, '0')}`
+        newItem.email = `user${newId}@example.com`
+        newItem.status = true
+        newItem.createTime = new Date().toISOString().split('T')[0]
+        tableData.value.push(newItem)
+      } else {
+        // 修改：更新tableData中的对应项
+        const index = tableData.value.findIndex(item => item.id === formData.value.id)
+        if (index !== -1) {
+          tableData.value[index] = { ...tableData.value[index], ...formData.value }
+        }
+      }
       ElMessage.success("操作成功")
       dialogVisible.value = false
-      getTableData()
-    }).finally(() => {
       loading.value = false
-    })
+    }, 500)
   })
 }
 
@@ -64,10 +98,13 @@ function handleDelete(row: TableData) {
     cancelButtonText: "取消",
     type: "warning"
   }).then(() => {
-    deleteTableDataApi(row.id).then(() => {
+    loading.value = true
+    setTimeout(() => {
+      // 删除：从tableData中移除对应项
+      tableData.value = tableData.value.filter(item => item.id !== row.id)
       ElMessage.success("删除成功")
-      getTableData()
-    })
+      loading.value = false
+    }, 500)
   })
 }
 // #endregion
@@ -80,8 +117,6 @@ function handleUpdate(row: TableData) {
 // #endregion
 
 // #region 查
-const tableData = ref<TableData[]>([])
-
 const searchFormRef = useTemplateRef("searchFormRef")
 
 const searchData = reactive({
@@ -90,34 +125,46 @@ const searchData = reactive({
 })
 
 function getTableData() {
+  // 模拟数据加载
   loading.value = true
-  getTableDataApi({
-    currentPage: paginationData.currentPage,
-    size: paginationData.pageSize,
-    username: searchData.username,
-    phone: searchData.phone
-  }).then(({ data }) => {
-    paginationData.total = data.total
-    tableData.value = data.list
-  }).catch(() => {
-    tableData.value = []
-  }).finally(() => {
+  setTimeout(() => {
+    tableData.value = cloneDeep(mockTableData)
     loading.value = false
-  })
+  }, 500)
 }
 
 function handleSearch() {
-  paginationData.currentPage === 1 ? getTableData() : (paginationData.currentPage = 1)
+  // 简单的搜索逻辑
+  const filteredData = cloneDeep(mockTableData).filter(item => {
+    const matchesUsername = item.username.includes(searchData.username)
+    const matchesPhone = item.phone.includes(searchData.phone)
+    return matchesUsername && matchesPhone
+  })
+  tableData.value = filteredData
 }
 
 function resetSearch() {
   searchFormRef.value?.resetFields()
   handleSearch()
 }
+
+// 切换视图模式
+function toggleViewMode() {
+  viewMode.value = viewMode.value === "list" ? "card" : "list"
+}
+
+// 切换卡片选中状态
+function toggleCardSelection(id: number) {
+  if (selectedCardId.value === id) {
+    selectedCardId.value = null
+  } else {
+    selectedCardId.value = id
+  }
+}
 // #endregion
 
-// 监听分页参数的变化
-watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+// 初始化数据
+getTableData()
 </script>
 
 <template>
@@ -143,6 +190,9 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           <el-button :icon="Refresh" @click="resetSearch">
             重置
           </el-button>
+          <el-button :icon="viewMode === 'list' ? Grid : List" @click="toggleViewMode">
+            {{ viewMode === 'list' ? '卡片视图' : '列表视图' }}
+          </el-button>
         </el-form-item>
       </el-form>
     </el-card>
@@ -165,7 +215,8 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           </el-tooltip>
         </div>
       </div>
-      <div class="table-wrapper">
+      <!-- 列表视图 -->
+      <div v-if="viewMode === 'list'" class="table-wrapper">
         <el-table :data="tableData">
           <el-table-column type="selection" width="50" align="center" />
           <el-table-column prop="username" label="用户名" align="center" />
@@ -204,17 +255,47 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           </el-table-column>
         </el-table>
       </div>
-      <div class="pager-wrapper">
-        <el-pagination
-          background
-          :layout="paginationData.layout"
-          :page-sizes="paginationData.pageSizes"
-          :total="paginationData.total"
-          :page-size="paginationData.pageSize"
-          :current-page="paginationData.currentPage"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
+      <!-- 卡片视图 -->
+      <div v-else class="card-grid">
+        <el-card
+          v-for="item in tableData"
+          :key="item.id"
+          :class="{ 'selected-card': selectedCardId === item.id }"
+          @click="toggleCardSelection(item.id)"
+        >
+          <div class="card-header">
+            <div class="username">{{ item.username }}</div>
+            <el-tag :type="item.status ? 'success' : 'danger'" size="small" effect="plain">
+              {{ item.status ? '启用' : '禁用' }}
+            </el-tag>
+          </div>
+          <div class="card-info">
+            <div class="info-item">
+              <span class="info-label">手机号：</span>
+              <span class="info-value">{{ item.phone }}</span>
+            </div>
+            <div class="info-item">
+              <span class="info-label">邮箱：</span>
+              <span class="info-value">{{ item.email }}</span>
+            </div>
+            <div class="info-item">
+              <span class="info-label">角色：</span>
+              <span class="info-value">{{ item.roles }}</span>
+            </div>
+            <div class="info-item">
+              <span class="info-label">创建时间：</span>
+              <span class="info-value">{{ item.createTime }}</span>
+            </div>
+          </div>
+          <div class="card-actions">
+            <el-button type="primary" icon="Edit" text bg @click.stop.prevent="handleUpdate(item)">
+              编辑
+            </el-button>
+            <el-button type="danger" icon="Delete" text bg @click.stop.prevent="handleDelete(item)">
+              删除
+            </el-button>
+          </div>
+        </el-card>
       </div>
     </el-card>
     <!-- 新增/修改 -->
@@ -269,5 +350,86 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+:deep(.el-card) {
+  transition: all 0.3s ease;
+  cursor: pointer;
+  &:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  }
+  &.selected-card {
+    border-color: #67c23a;
+    box-shadow: 0 0 0 2px rgba(103, 194, 58, 0.2);
+  }
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.username {
+  font-size: 18px;
+  font-weight: bold;
+  text-align: center;
+  flex: 1;
+}
+
+.card-info {
+  margin-bottom: 20px;
+}
+
+.info-item {
+  margin-bottom: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.info-label {
+  font-weight: 500;
+  color: #666;
+}
+
+.info-value {
+  color: #333;
+}
+
+.card-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding-top: 15px;
+  border-top: 1px solid #f0f0f0;
+}
+
+@media (max-width: 1200px) {
+  .card-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-width: 992px) {
+  .card-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 576px) {
+  .card-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
