@@ -5,6 +5,7 @@ import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDat
 import { usePagination } from "@@/composables/usePagination"
 import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
+import * as XLSX from 'xlsx'
 
 defineOptions({
   // 命名当前组件
@@ -14,6 +15,58 @@ defineOptions({
 const loading = ref<boolean>(false)
 
 const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
+// 设置每页显示5条数据
+paginationData.pageSize = 5
+paginationData.pageSizes = [5] // 只显示5条的选项
+
+// #region 硬编码测试数据
+const allTableData: TableData[] = [
+  { id: 1, username: 'admin', roles: 'admin', phone: '13800138001', email: 'admin@example.com', status: true, createTime: '2023-01-01 10:00:00' },
+  { id: 2, username: 'user1', roles: 'editor', phone: '13800138002', email: 'user1@example.com', status: true, createTime: '2023-01-02 10:00:00' },
+  { id: 3, username: 'user2', roles: 'user', phone: '13800138003', email: 'user2@example.com', status: true, createTime: '2023-01-03 10:00:00' },
+  { id: 4, username: 'user3', roles: 'editor', phone: '13800138004', email: 'user3@example.com', status: false, createTime: '2023-01-04 10:00:00' },
+  { id: 5, username: 'user4', roles: 'user', phone: '13800138005', email: 'user4@example.com', status: true, createTime: '2023-01-05 10:00:00' },
+  { id: 6, username: 'user5', roles: 'editor', phone: '13800138006', email: 'user5@example.com', status: true, createTime: '2023-01-06 10:00:00' },
+  { id: 7, username: 'user6', roles: 'user', phone: '13800138007', email: 'user6@example.com', status: false, createTime: '2023-01-07 10:00:00' },
+  { id: 8, username: 'user7', roles: 'editor', phone: '13800138008', email: 'user7@example.com', status: true, createTime: '2023-01-08 10:00:00' },
+  { id: 9, username: 'user8', roles: 'user', phone: '13800138009', email: 'user8@example.com', status: true, createTime: '2023-01-09 10:00:00' },
+  { id: 10, username: 'user9', roles: 'editor', phone: '13800138010', email: 'user9@example.com', status: false, createTime: '2023-01-10 10:00:00' },
+  { id: 11, username: 'user10', roles: 'user', phone: '13800138011', email: 'user10@example.com', status: true, createTime: '2023-01-11 10:00:00' },
+  { id: 12, username: 'user11', roles: 'editor', phone: '13800138012', email: 'user11@example.com', status: true, createTime: '2023-01-12 10:00:00' },
+  { id: 13, username: 'user12', roles: 'user', phone: '13800138013', email: 'user12@example.com', status: false, createTime: '2023-01-13 10:00:00' },
+  { id: 14, username: 'user13', roles: 'editor', phone: '13800138014', email: 'user13@example.com', status: true, createTime: '2023-01-14 10:00:00' },
+  { id: 15, username: 'user14', roles: 'user', phone: '13800138015', email: 'user14@example.com', status: true, createTime: '2023-01-15 10:00:00' }
+]
+
+const filteredTableData = ref<TableData[]>(allTableData)
+
+const tableData = ref<TableData[]>([])
+
+// #region 跨页选择功能
+const selectedIds = ref<number[]>([])
+
+// 检查是否选中
+function isSelected(row: TableData) {
+  return selectedIds.value.includes(row.id)
+}
+
+// 切换选中状态
+function handleSelectionChange(rows: TableData[]) {
+  // 先清空选中的ID数组
+  selectedIds.value = []
+  // 然后添加当前所有选中的行ID
+  rows.forEach(row => {
+    selectedIds.value.push(row.id)
+  })
+}
+
+// 获取所有选中的数据
+function getSelectedRows() {
+  return allTableData.filter(row => selectedIds.value.includes(row.id))
+}
+// #endregion
+
+// #endregion
 
 // #region 增
 const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
@@ -80,8 +133,6 @@ function handleUpdate(row: TableData) {
 // #endregion
 
 // #region 查
-const tableData = ref<TableData[]>([])
-
 const searchFormRef = useTemplateRef("searchFormRef")
 
 const searchData = reactive({
@@ -91,18 +142,28 @@ const searchData = reactive({
 
 function getTableData() {
   loading.value = true
-  getTableDataApi({
-    currentPage: paginationData.currentPage,
-    size: paginationData.pageSize,
-    username: searchData.username,
-    phone: searchData.phone
-  }).then(({ data }) => {
-    paginationData.total = data.total
-    tableData.value = data.list
-  }).catch(() => {
-    tableData.value = []
-  }).finally(() => {
-    loading.value = false
+  // 过滤数据
+  filteredTableData.value = allTableData.filter(item => {
+    const matchesUsername = !searchData.username || item.username.includes(searchData.username)
+    const matchesPhone = !searchData.phone || item.phone.includes(searchData.phone)
+    return matchesUsername && matchesPhone
+  })
+  paginationData.total = filteredTableData.value.length
+  // 分页处理
+  const startIndex = (paginationData.currentPage - 1) * paginationData.pageSize
+  const endIndex = startIndex + paginationData.pageSize
+  tableData.value = filteredTableData.value.slice(startIndex, endIndex)
+  loading.value = false
+  
+  // 恢复选中状态
+  nextTick(() => {
+    if (tableRef.value) {
+      tableData.value.forEach(row => {
+        if (isSelected(row)) {
+          tableRef.value.toggleRowSelection(row, true)
+        }
+      })
+    }
   })
 }
 
@@ -113,6 +174,37 @@ function handleSearch() {
 function resetSearch() {
   searchFormRef.value?.resetFields()
   handleSearch()
+}
+// #endregion
+
+// #region 导出Excel
+const tableRef = useTemplateRef("tableRef")
+
+function handleExportExcel() {
+  const selectedRows = getSelectedRows()
+  if (selectedRows.length === 0) {
+    ElMessage.warning('请先选择要导出的数据')
+    return
+  }
+  
+  // 转换数据格式
+  const exportData = selectedRows.map(row => ({
+    ID: row.id,
+    用户名: row.username,
+    角色: row.roles,
+    手机号: row.phone,
+    邮箱: row.email,
+    状态: row.status ? '启用' : '禁用',
+    创建时间: row.createTime
+  }))
+  
+  // 创建工作簿和工作表
+  const worksheet = XLSX.utils.json_to_sheet(exportData)
+  const workbook = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(workbook, worksheet, '用户列表')
+  
+  // 导出文件
+  XLSX.writeFile(workbook, 'user_list.xlsx')
 }
 // #endregion
 
@@ -157,17 +249,17 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           </el-button>
         </div>
         <div>
-          <el-tooltip content="下载">
-            <el-button type="primary" :icon="Download" circle />
-          </el-tooltip>
+          <el-button type="primary" :icon="Download" @click="handleExportExcel">
+            导出Excel
+          </el-button>
           <el-tooltip content="刷新当前页">
             <el-button type="primary" :icon="RefreshRight" circle @click="getTableData" />
           </el-tooltip>
         </div>
       </div>
       <div class="table-wrapper">
-        <el-table :data="tableData">
-          <el-table-column type="selection" width="50" align="center" />
+        <el-table ref="tableRef" :data="tableData" :row-key="(row) => row.id" :reserve-selection="true" @selection-change="handleSelectionChange">
+          <el-table-column type="selection" width="50" align="center" :reserve-selection="true" />
           <el-table-column prop="username" label="用户名" align="center" />
           <el-table-column prop="roles" label="角色" align="center">
             <template #default="scope">
