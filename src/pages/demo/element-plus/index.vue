@@ -2,9 +2,9 @@
 import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/type"
 import type { FormRules } from "element-plus"
 import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
-import { usePagination } from "@@/composables/usePagination"
 import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
+import { Sortable, SortableEvent } from 'sortablejs-vue3'
 
 defineOptions({
   // 命名当前组件
@@ -13,7 +13,24 @@ defineOptions({
 
 const loading = ref<boolean>(false)
 
-const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
+// 硬编码的15条用户数据
+const mockTableData: TableData[] = [
+  { id: 1, username: '张三', roles: 'admin', phone: '13800138001', email: 'zhangsan@example.com', status: true, createTime: '2023-01-01 10:00:00' },
+  { id: 2, username: '李四', roles: 'user', phone: '13800138002', email: 'lisi@example.com', status: true, createTime: '2023-01-02 10:00:00' },
+  { id: 3, username: '王五', roles: 'user', phone: '13800138003', email: 'wangwu@example.com', status: false, createTime: '2023-01-03 10:00:00' },
+  { id: 4, username: '赵六', roles: 'admin', phone: '13800138004', email: 'zhaoliu@example.com', status: true, createTime: '2023-01-04 10:00:00' },
+  { id: 5, username: '孙七', roles: 'user', phone: '13800138005', email: 'sunqi@example.com', status: false, createTime: '2023-01-05 10:00:00' },
+  { id: 6, username: '周八', roles: 'user', phone: '13800138006', email: 'zhouba@example.com', status: true, createTime: '2023-01-06 10:00:00' },
+  { id: 7, username: '吴九', roles: 'admin', phone: '13800138007', email: 'wujiu@example.com', status: true, createTime: '2023-01-07 10:00:00' },
+  { id: 8, username: '郑十', roles: 'user', phone: '13800138008', email: 'zhengshi@example.com', status: false, createTime: '2023-01-08 10:00:00' },
+  { id: 9, username: '冯十一', roles: 'user', phone: '13800138009', email: 'fengshiyi@example.com', status: true, createTime: '2023-01-09 10:00:00' },
+  { id: 10, username: '陈十二', roles: 'admin', phone: '13800138010', email: 'chenshier@example.com', status: true, createTime: '2023-01-10 10:00:00' },
+  { id: 11, username: '褚十三', roles: 'user', phone: '13800138011', email: 'chushisan@example.com', status: false, createTime: '2023-01-11 10:00:00' },
+  { id: 12, username: '卫十四', roles: 'user', phone: '13800138012', email: 'weishisi@example.com', status: true, createTime: '2023-01-12 10:00:00' },
+  { id: 13, username: '蒋十五', roles: 'admin', phone: '13800138013', email: 'jiangshiwu@example.com', status: true, createTime: '2023-01-13 10:00:00' },
+  { id: 14, username: '沈十六', roles: 'user', phone: '13800138014', email: 'shenshiliu@example.com', status: false, createTime: '2023-01-14 10:00:00' },
+  { id: 15, username: '韩十七', roles: 'user', phone: '13800138015', email: 'hanshiyi@example.com', status: true, createTime: '2023-01-15 10:00:00' }
+]
 
 // #region 增
 const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
@@ -91,23 +108,13 @@ const searchData = reactive({
 
 function getTableData() {
   loading.value = true
-  getTableDataApi({
-    currentPage: paginationData.currentPage,
-    size: paginationData.pageSize,
-    username: searchData.username,
-    phone: searchData.phone
-  }).then(({ data }) => {
-    paginationData.total = data.total
-    tableData.value = data.list
-  }).catch(() => {
-    tableData.value = []
-  }).finally(() => {
-    loading.value = false
-  })
+  // 使用本地硬编码数据
+  tableData.value = [...mockTableData]
+  loading.value = false
 }
 
 function handleSearch() {
-  paginationData.currentPage === 1 ? getTableData() : (paginationData.currentPage = 1)
+  getTableData()
 }
 
 function resetSearch() {
@@ -116,8 +123,20 @@ function resetSearch() {
 }
 // #endregion
 
-// 监听分页参数的变化
-watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+// 拖拽结束后的回调函数
+const handleSortEnd = (event: SortableEvent) => {
+  const { oldIndex, newIndex } = event
+  if (oldIndex !== undefined && newIndex !== undefined && oldIndex !== newIndex) {
+    // 移动数组元素
+    const movedItem = tableData.value.splice(oldIndex, 1)[0]
+    tableData.value.splice(newIndex, 0, movedItem)
+  }
+}
+
+// 初始化数据
+onMounted(() => {
+  getTableData()
+})
 </script>
 
 <template>
@@ -166,56 +185,52 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </div>
       </div>
       <div class="table-wrapper">
-        <el-table :data="tableData">
-          <el-table-column type="selection" width="50" align="center" />
-          <el-table-column prop="username" label="用户名" align="center" />
-          <el-table-column prop="roles" label="角色" align="center">
-            <template #default="scope">
-              <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
-                admin
-              </el-tag>
-              <el-tag v-else type="warning" effect="plain" disable-transitions>
-                {{ scope.row.roles }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
-          <el-table-column prop="status" label="状态" align="center">
-            <template #default="scope">
-              <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
-                启用
-              </el-tag>
-              <el-tag v-else type="danger" effect="plain" disable-transitions>
-                禁用
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="createTime" label="创建时间" align="center" />
-          <el-table-column fixed="right" label="操作" width="150" align="center">
-            <template #default="scope">
-              <el-button type="primary" text bg size="small" @click="handleUpdate(scope.row)">
-                修改
-              </el-button>
-              <el-button type="danger" text bg size="small" @click="handleDelete(scope.row)">
-                删除
-              </el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+        <Sortable :list="tableData" @end="handleSortEnd">
+          <el-table :data="tableData">
+            <el-table-column label="序号" width="60" align="center">
+              <template #default="scope">
+                {{ scope.$index + 1 }}
+              </template>
+            </el-table-column>
+            <el-table-column type="selection" width="50" align="center" />
+            <el-table-column prop="username" label="用户名" align="center" />
+            <el-table-column prop="roles" label="角色" align="center">
+              <template #default="scope">
+                <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
+                  admin
+                </el-tag>
+                <el-tag v-else type="warning" effect="plain" disable-transitions>
+                  {{ scope.row.roles }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="phone" label="手机号" align="center" />
+            <el-table-column prop="email" label="邮箱" align="center" />
+            <el-table-column prop="status" label="状态" align="center">
+              <template #default="scope">
+                <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
+                  启用
+                </el-tag>
+                <el-tag v-else type="danger" effect="plain" disable-transitions>
+                  禁用
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="createTime" label="创建时间" align="center" />
+            <el-table-column fixed="right" label="操作" width="150" align="center">
+              <template #default="scope">
+                <el-button type="primary" text bg size="small" @click="handleUpdate(scope.row)">
+                  修改
+                </el-button>
+                <el-button type="danger" text bg size="small" @click="handleDelete(scope.row)">
+                  删除
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </Sortable>
       </div>
-      <div class="pager-wrapper">
-        <el-pagination
-          background
-          :layout="paginationData.layout"
-          :page-sizes="paginationData.pageSizes"
-          :total="paginationData.total"
-          :page-size="paginationData.pageSize"
-          :current-page="paginationData.currentPage"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
-      </div>
+      
     </el-card>
     <!-- 新增/修改 -->
     <el-dialog
