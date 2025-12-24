@@ -2,8 +2,7 @@
 import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/type"
 import type { FormRules } from "element-plus"
 import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
-import { usePagination } from "@@/composables/usePagination"
-import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
+import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search, Grid, List } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
 
 defineOptions({
@@ -12,8 +11,6 @@ defineOptions({
 })
 
 const loading = ref<boolean>(false)
-
-const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
 
 // #region 增
 const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
@@ -40,14 +37,32 @@ function handleCreateOrUpdate() {
       return
     }
     loading.value = true
-    const api = formData.value.id === undefined ? createTableDataApi : updateTableDataApi
-    api(formData.value).then(() => {
+    // 模拟异步请求
+    setTimeout(() => {
+      if (formData.value.id === undefined) {
+        // 新增用户
+        const newId = Math.max(...tableData.value.map(item => item.id)) + 1
+        const newUser: TableData = {
+          id: newId,
+          username: formData.value.username,
+          roles: 'user',
+          phone: '13800138000',
+          email: `${formData.value.username}@example.com`,
+          status: true,
+          createTime: new Date().toISOString().slice(0, 19).replace('T', ' ')
+        }
+        tableData.value.push(newUser)
+      } else {
+        // 更新用户
+        const index = tableData.value.findIndex(item => item.id === formData.value.id)
+        if (index > -1) {
+          tableData.value[index].username = formData.value.username
+        }
+      }
       ElMessage.success("操作成功")
       dialogVisible.value = false
-      getTableData()
-    }).finally(() => {
       loading.value = false
-    })
+    }, 500)
   })
 }
 
@@ -64,10 +79,16 @@ function handleDelete(row: TableData) {
     cancelButtonText: "取消",
     type: "warning"
   }).then(() => {
-    deleteTableDataApi(row.id).then(() => {
+    loading.value = true
+    // 模拟异步请求
+    setTimeout(() => {
+      const index = tableData.value.findIndex(item => item.id === row.id)
+      if (index > -1) {
+        tableData.value.splice(index, 1)
+      }
       ElMessage.success("删除成功")
-      getTableData()
-    })
+      loading.value = false
+    }, 500)
   })
 }
 // #endregion
@@ -80,7 +101,19 @@ function handleUpdate(row: TableData) {
 // #endregion
 
 // #region 查
-const tableData = ref<TableData[]>([])
+// 硬编码10条数据
+const tableData = ref<TableData[]>([
+  { id: 1, username: 'admin', roles: 'admin', phone: '13800138000', email: 'admin@example.com', status: true, createTime: '2023-01-01 10:00:00' },
+  { id: 2, username: 'user1', roles: 'user', phone: '13800138001', email: 'user1@example.com', status: true, createTime: '2023-01-02 10:00:00' },
+  { id: 3, username: 'user2', roles: 'user', phone: '13800138002', email: 'user2@example.com', status: false, createTime: '2023-01-03 10:00:00' },
+  { id: 4, username: 'user3', roles: 'user', phone: '13800138003', email: 'user3@example.com', status: true, createTime: '2023-01-04 10:00:00' },
+  { id: 5, username: 'user4', roles: 'user', phone: '13800138004', email: 'user4@example.com', status: false, createTime: '2023-01-05 10:00:00' },
+  { id: 6, username: 'user5', roles: 'user', phone: '13800138005', email: 'user5@example.com', status: true, createTime: '2023-01-06 10:00:00' },
+  { id: 7, username: 'user6', roles: 'user', phone: '13800138006', email: 'user6@example.com', status: false, createTime: '2023-01-07 10:00:00' },
+  { id: 8, username: 'user7', roles: 'user', phone: '13800138007', email: 'user7@example.com', status: true, createTime: '2023-01-08 10:00:00' },
+  { id: 9, username: 'user8', roles: 'user', phone: '13800138008', email: 'user8@example.com', status: false, createTime: '2023-01-09 10:00:00' },
+  { id: 10, username: 'user9', roles: 'user', phone: '13800138009', email: 'user9@example.com', status: true, createTime: '2023-01-10 10:00:00' }
+])
 
 const searchFormRef = useTemplateRef("searchFormRef")
 
@@ -91,33 +124,63 @@ const searchData = reactive({
 
 function getTableData() {
   loading.value = true
-  getTableDataApi({
-    currentPage: paginationData.currentPage,
-    size: paginationData.pageSize,
-    username: searchData.username,
-    phone: searchData.phone
-  }).then(({ data }) => {
-    paginationData.total = data.total
-    tableData.value = data.list
-  }).catch(() => {
-    tableData.value = []
-  }).finally(() => {
+  // 模拟异步请求
+  setTimeout(() => {
     loading.value = false
-  })
+  }, 500)
 }
 
 function handleSearch() {
-  paginationData.currentPage === 1 ? getTableData() : (paginationData.currentPage = 1)
+  // 过滤数据
+  const filteredData = tableData.value.filter(item => {
+    const matchesUsername = item.username.includes(searchData.username)
+    const matchesPhone = item.phone.includes(searchData.phone)
+    return matchesUsername && matchesPhone
+  })
+  tableData.value = filteredData
 }
 
 function resetSearch() {
   searchFormRef.value?.resetFields()
-  handleSearch()
+  // 重置为原始数据
+  tableData.value = [
+    { id: 1, username: 'admin', roles: 'admin', phone: '13800138000', email: 'admin@example.com', status: true, createTime: '2023-01-01 10:00:00' },
+    { id: 2, username: 'user1', roles: 'user', phone: '13800138001', email: 'user1@example.com', status: true, createTime: '2023-01-02 10:00:00' },
+    { id: 3, username: 'user2', roles: 'user', phone: '13800138002', email: 'user2@example.com', status: false, createTime: '2023-01-03 10:00:00' },
+    { id: 4, username: 'user3', roles: 'user', phone: '13800138003', email: 'user3@example.com', status: true, createTime: '2023-01-04 10:00:00' },
+    { id: 5, username: 'user4', roles: 'user', phone: '13800138004', email: 'user4@example.com', status: false, createTime: '2023-01-05 10:00:00' },
+    { id: 6, username: 'user5', roles: 'user', phone: '13800138005', email: 'user5@example.com', status: true, createTime: '2023-01-06 10:00:00' },
+    { id: 7, username: 'user6', roles: 'user', phone: '13800138006', email: 'user6@example.com', status: false, createTime: '2023-01-07 10:00:00' },
+    { id: 8, username: 'user7', roles: 'user', phone: '13800138007', email: 'user7@example.com', status: true, createTime: '2023-01-08 10:00:00' },
+    { id: 9, username: 'user8', roles: 'user', phone: '13800138008', email: 'user8@example.com', status: false, createTime: '2023-01-09 10:00:00' },
+    { id: 10, username: 'user9', roles: 'user', phone: '13800138009', email: 'user9@example.com', status: true, createTime: '2023-01-10 10:00:00' }
+  ]
 }
 // #endregion
 
-// 监听分页参数的变化
-watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+// 视图切换
+const viewMode = ref<'list' | 'card'>('list')
+const selectedCards = ref<number[]>([])
+
+function toggleViewMode() {
+  viewMode.value = viewMode.value === 'list' ? 'card' : 'list'
+}
+
+function toggleCardSelection(id: number) {
+  const index = selectedCards.value.indexOf(id)
+  if (index > -1) {
+    selectedCards.value.splice(index, 1)
+  } else {
+    selectedCards.value.push(id)
+  }
+}
+
+function isCardSelected(id: number) {
+  return selectedCards.value.includes(id)
+}
+
+// 监听搜索数据变化
+watch([() => searchData.username, () => searchData.phone], handleSearch)
 </script>
 
 <template>
@@ -143,6 +206,9 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           <el-button :icon="Refresh" @click="resetSearch">
             重置
           </el-button>
+          <el-button :icon="viewMode === 'list' ? Grid : List" @click="toggleViewMode">
+            {{ viewMode === 'list' ? '卡片视图' : '列表视图' }}
+          </el-button>
         </el-form-item>
       </el-form>
     </el-card>
@@ -165,7 +231,8 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           </el-tooltip>
         </div>
       </div>
-      <div class="table-wrapper">
+      <!-- 列表视图 -->
+      <div v-if="viewMode === 'list'" class="table-wrapper">
         <el-table :data="tableData">
           <el-table-column type="selection" width="50" align="center" />
           <el-table-column prop="username" label="用户名" align="center" />
@@ -204,17 +271,54 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           </el-table-column>
         </el-table>
       </div>
-      <div class="pager-wrapper">
-        <el-pagination
-          background
-          :layout="paginationData.layout"
-          :page-sizes="paginationData.pageSizes"
-          :total="paginationData.total"
-          :page-size="paginationData.pageSize"
-          :current-page="paginationData.currentPage"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
+
+      <!-- 卡片视图 -->
+      <div v-else class="card-grid">
+        <el-card
+          v-for="item in tableData"
+          :key="item.id"
+          :class="{ 'selected-card': isCardSelected(item.id) }"
+          shadow="hover"
+          @click="toggleCardSelection(item.id)"
+        >
+          <div class="card-header">
+            <span class="username">{{ item.username }}</span>
+            <el-tag
+              :type="item.status ? 'success' : 'danger'"
+              effect="plain"
+              size="small"
+              style="position: absolute; top: 10px; right: 10px;"
+            >
+              {{ item.status ? '启用' : '禁用' }}
+            </el-tag>
+          </div>
+          <div class="card-content">
+            <div class="info-row">
+              <span class="label">手机号：</span>
+              <span class="value">{{ item.phone }}</span>
+            </div>
+            <div class="info-row">
+              <span class="label">邮箱：</span>
+              <span class="value">{{ item.email }}</span>
+            </div>
+            <div class="info-row">
+              <span class="label">角色：</span>
+              <span class="value">{{ item.roles }}</span>
+            </div>
+            <div class="info-row">
+              <span class="label">创建时间：</span>
+              <span class="value">{{ item.createTime }}</span>
+            </div>
+          </div>
+          <div class="card-actions">
+            <el-button type="primary" icon="Edit" size="small" @click.stop="handleUpdate(item)">
+              编辑
+            </el-button>
+            <el-button type="danger" icon="Delete" size="small" @click.stop="handleDelete(item)">
+              删除
+            </el-button>
+          </div>
+        </el-card>
       </div>
     </el-card>
     <!-- 新增/修改 -->
@@ -266,8 +370,72 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
   margin-bottom: 20px;
 }
 
-.pager-wrapper {
+/* 卡片网格布局 */
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.card-header {
+  text-align: center;
+  margin-bottom: 15px;
+  position: relative;
+}
+
+.username {
+  font-weight: bold;
+  font-size: 16px;
+}
+
+.card-content {
+  margin-bottom: 20px;
+}
+
+.info-row {
+  margin-bottom: 10px;
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+}
+
+.label {
+  width: 80px;
+  font-weight: 500;
+  margin-right: 10px;
+}
+
+.value {
+  flex: 1;
+}
+
+.card-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* 选中卡片样式 */
+.selected-card {
+  border: 2px solid #67c23a;
+}
+
+/* 响应式设计 */
+@media (max-width: 1200px) {
+  .card-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .card-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .card-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
