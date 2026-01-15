@@ -5,6 +5,8 @@ import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDat
 import { usePagination } from "@@/composables/usePagination"
 import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
+import { ref, watch } from "vue"
+import { ElMessage, ElMessageBox, ElTable } from "element-plus"
 
 defineOptions({
   // 命名当前组件
@@ -12,6 +14,64 @@ defineOptions({
 })
 
 const loading = ref<boolean>(false)
+
+// 拖拽相关
+const draggedRow = ref<TableData | null>(null)
+const isDragOver = ref(false)
+
+// 表格选择相关
+const tableRef = useTemplateRef<InstanceType<typeof ElTable>>('tableRef')
+const selectedRows = ref<TableData[]>([])
+
+function handleRowDragStart(row: TableData) {
+  draggedRow.value = row
+}
+
+function handleRowDragEnd() {
+  draggedRow.value = null
+  isDragOver.value = false
+}
+
+function handleDragOver(e: DragEvent) {
+  e.preventDefault()
+  isDragOver.value = true
+}
+
+function handleDragLeave() {
+  isDragOver.value = false
+}
+
+function handleDrop() {
+  if (draggedRow.value) {
+    handleDelete(draggedRow.value)
+    ElMessage.success('删除成功')
+  }
+  isDragOver.value = false
+}
+
+function handleSelectionChange(selection: TableData[]) {
+  selectedRows.value = selection
+}
+
+// 批量删除
+function handleBatchDelete() {
+  if (selectedRows.value.length === 0) {
+    ElMessage.warning('请选择要删除的行')
+    return
+  }
+  ElMessageBox.confirm(`正在删除 ${selectedRows.value.length} 条数据，确认删除？`, '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(() => {
+    const deletePromises = selectedRows.value.map(row => deleteTableDataApi(row.id))
+    Promise.all(deletePromises).then(() => {
+      ElMessage.success('批量删除成功')
+      getTableData()
+    })
+  })
+}
+
 
 const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
 
@@ -152,7 +212,7 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           <el-button type="primary" :icon="CirclePlus" @click="dialogVisible = true">
             新增用户
           </el-button>
-          <el-button type="danger" :icon="Delete">
+          <el-button type="danger" :icon="Delete" @click="handleBatchDelete" :disabled="selectedRows.length === 0">
             批量删除
           </el-button>
         </div>
@@ -166,9 +226,25 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </div>
       </div>
       <div class="table-wrapper">
-        <el-table :data="tableData">
+        <el-table
+          ref="tableRef"
+          :data="tableData"
+          @selection-change="handleSelectionChange"
+          row-key="id"
+        >
           <el-table-column type="selection" width="50" align="center" />
-          <el-table-column prop="username" label="用户名" align="center" />
+          <el-table-column prop="username" label="用户名" align="center">
+            <template #default="{ row }">
+              <div
+                class="drag-handle"
+                draggable="true"
+                @dragstart="handleRowDragStart(row)"
+                @dragend="handleRowDragEnd"
+              >
+                {{ row.username }}
+              </div>
+            </template>
+          </el-table-column>
           <el-table-column prop="roles" label="角色" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
@@ -203,6 +279,17 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
             </template>
           </el-table-column>
         </el-table>
+      </div>
+      <!-- 删除区域 -->
+      <div
+        class="delete-area"
+        :class="{ 'is-drag-over': isDragOver }"
+        @dragover="handleDragOver"
+        @dragleave="handleDragLeave"
+        @drop="handleDrop"
+      >
+        <el-icon class="delete-icon"><Delete /></el-icon>
+        <span>拖动到此处删除</span>
       </div>
       <div class="pager-wrapper">
         <el-pagination
@@ -245,6 +332,58 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 </template>
 
 <style lang="scss" scoped>
+.delete-area {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100px;
+  margin: 20px 0;
+  border: 2px dashed #dcdfe6;
+  border-radius: 4px;
+  background-color: #f5f7fa;
+  color: #909399;
+  cursor: pointer;
+  transition: all 0.3s;
+
+  &.is-drag-over {
+    border-color: #f56c6c;
+    background-color: #fef0f0;
+    color: #f56c6c;
+  }
+
+  .delete-icon {
+    font-size: 24px;
+    margin-right: 8px;
+  }
+}
+
+:deep(.el-table__row) {
+  cursor: move;
+}
+
+.drag-handle {
+  cursor: move;
+  user-select: none;
+}
+
+:deep(.el-table__row) {
+  &:hover {
+    background-color: #f5f7fa;
+  }
+}
+
+:deep(.el-table__row[draggable="true"]) {
+  cursor: grab;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+:deep(.el-table__cell) {
+  user-select: none;
+}
+
 .el-alert {
   margin-bottom: 20px;
 }
