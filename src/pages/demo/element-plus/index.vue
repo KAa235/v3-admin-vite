@@ -3,7 +3,7 @@ import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/t
 import type { FormRules } from "element-plus"
 import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
 import { usePagination } from "@@/composables/usePagination"
-import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
+import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search, Setting } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
 
 defineOptions({
@@ -118,6 +118,51 @@ function resetSearch() {
 
 // 监听分页参数的变化
 watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+
+// #region 列设置
+interface ColumnConfig {
+  prop: string
+  label: string
+  visible: boolean
+  required: boolean
+}
+
+const defaultColumnConfigs: ColumnConfig[] = [
+  { prop: "id", label: "编号", visible: false, required: false },
+  { prop: "username", label: "用户名", visible: true, required: true },
+  { prop: "gender", label: "性别", visible: true, required: false },
+  { prop: "roles", label: "角色", visible: true, required: true },
+  { prop: "phone", label: "手机号", visible: false, required: false },
+  { prop: "email", label: "邮箱", visible: false, required: false },
+  { prop: "status", label: "状态", visible: true, required: false },
+  { prop: "address", label: "地址", visible: false, required: false },
+  { prop: "createTime", label: "创建时间", visible: true, required: false }
+]
+
+const columnConfigs = ref<ColumnConfig[]>(cloneDeep(defaultColumnConfigs))
+
+const columnSettingsVisible = ref<boolean>(false)
+
+function handleColumnSettings() {
+  columnSettingsVisible.value = true
+}
+
+function saveColumnSettings() {
+  columnSettingsVisible.value = false
+}
+
+function resetColumnSettings() {
+  columnConfigs.value = cloneDeep(defaultColumnConfigs)
+}
+
+function getColumnValue(row: TableData, prop: string): string {
+  const value = (row as Record<string, any>)[prop]
+  if (value === undefined || value === null || value === "") {
+    return "暂无数据"
+  }
+  return String(value)
+}
+// #endregion
 </script>
 
 <template>
@@ -155,6 +200,9 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           <el-button type="danger" :icon="Delete">
             批量删除
           </el-button>
+          <el-button :icon="Setting" @click="handleColumnSettings">
+            列设置
+          </el-button>
         </div>
         <div>
           <el-tooltip content="下载">
@@ -168,30 +216,71 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
       <div class="table-wrapper">
         <el-table :data="tableData">
           <el-table-column type="selection" width="50" align="center" />
-          <el-table-column prop="username" label="用户名" align="center" />
+          <el-table-column v-if="columnConfigs.find(c => c.prop === 'id')?.visible" label="编号" align="center">
+            <template #default="scope">
+              暂无数据
+            </template>
+          </el-table-column>
+          <el-table-column prop="username" label="用户名" align="center">
+            <template #default="scope">
+              {{ getColumnValue(scope.row, 'username') }}
+            </template>
+          </el-table-column>
+          <el-table-column v-if="columnConfigs.find(c => c.prop === 'gender')?.visible" prop="gender" label="性别" align="center">
+            <template #default="scope">
+              {{ getColumnValue(scope.row, 'gender') }}
+            </template>
+          </el-table-column>
           <el-table-column prop="roles" label="角色" align="center">
             <template #default="scope">
-              <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
-                admin
-              </el-tag>
-              <el-tag v-else type="warning" effect="plain" disable-transitions>
-                {{ scope.row.roles }}
-              </el-tag>
+              <template v-if="getColumnValue(scope.row, 'roles') !== '暂无数据'">
+                <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
+                  admin
+                </el-tag>
+                <el-tag v-else type="warning" effect="plain" disable-transitions>
+                  {{ scope.row.roles }}
+                </el-tag>
+              </template>
+              <template v-else>
+                暂无数据
+              </template>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
-          <el-table-column prop="status" label="状态" align="center">
+          <el-table-column v-if="columnConfigs.find(c => c.prop === 'phone')?.visible" prop="phone" label="手机号" align="center">
             <template #default="scope">
-              <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
-                启用
-              </el-tag>
-              <el-tag v-else type="danger" effect="plain" disable-transitions>
-                禁用
-              </el-tag>
+              {{ getColumnValue(scope.row, 'phone') }}
             </template>
           </el-table-column>
-          <el-table-column prop="createTime" label="创建时间" align="center" />
+          <el-table-column v-if="columnConfigs.find(c => c.prop === 'email')?.visible" prop="email" label="邮箱" align="center">
+            <template #default="scope">
+              {{ getColumnValue(scope.row, 'email') }}
+            </template>
+          </el-table-column>
+          <el-table-column v-if="columnConfigs.find(c => c.prop === 'status')?.visible" prop="status" label="状态" align="center">
+            <template #default="scope">
+              <template v-if="getColumnValue(scope.row, 'status') !== '暂无数据'">
+                <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
+                  启用
+                </el-tag>
+                <el-tag v-else type="danger" effect="plain" disable-transitions>
+                  禁用
+                </el-tag>
+              </template>
+              <template v-else>
+                暂无数据
+              </template>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="columnConfigs.find(c => c.prop === 'address')?.visible" prop="address" label="地址" align="center">
+            <template #default="scope">
+              {{ getColumnValue(scope.row, 'address') }}
+            </template>
+          </el-table-column>
+          <el-table-column v-if="columnConfigs.find(c => c.prop === 'createTime')?.visible" prop="createTime" label="创建时间" align="center">
+            <template #default="scope">
+              {{ getColumnValue(scope.row, 'createTime') }}
+            </template>
+          </el-table-column>
           <el-table-column fixed="right" label="操作" width="150" align="center">
             <template #default="scope">
               <el-button type="primary" text bg size="small" @click="handleUpdate(scope.row)">
@@ -238,6 +327,26 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </el-button>
         <el-button type="primary" :loading="loading" @click="handleCreateOrUpdate">
           确认
+        </el-button>
+      </template>
+    </el-dialog>
+    <!-- 列设置 -->
+    <el-dialog v-model="columnSettingsVisible" title="列设置" width="30%">
+      <div v-for="config in columnConfigs" :key="config.prop" style="margin-bottom: 10px;">
+        <el-checkbox
+          v-model="config.visible"
+          :disabled="config.required"
+        >
+          {{ config.label }}
+          <span v-if="config.required" style="color: #909399; font-size: 12px;">(必填)</span>
+        </el-checkbox>
+      </div>
+      <template #footer>
+        <el-button @click="resetColumnSettings">
+          重置
+        </el-button>
+        <el-button type="primary" @click="saveColumnSettings">
+          确定
         </el-button>
       </template>
     </el-dialog>
