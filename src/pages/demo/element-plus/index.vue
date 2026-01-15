@@ -3,17 +3,57 @@ import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/t
 import type { FormRules } from "element-plus"
 import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
 import { usePagination } from "@@/composables/usePagination"
-import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
+import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search, Setting } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
 
 defineOptions({
-  // 命名当前组件
   name: "ElementPlus"
 })
 
 const loading = ref<boolean>(false)
 
 const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
+
+const columnSettingsVisible = ref<boolean>(false)
+
+interface ColumnConfig {
+  key: string
+  label: string
+  visible: boolean
+  required: boolean
+}
+
+const columnConfigs = ref<ColumnConfig[]>([
+  { key: "id", label: "编号", visible: false, required: false },
+  { key: "username", label: "用户名", visible: true, required: true },
+  { key: "gender", label: "性别", visible: true, required: false },
+  { key: "roles", label: "角色", visible: true, required: true },
+  { key: "phone", label: "手机号", visible: false, required: false },
+  { key: "email", label: "邮箱", visible: false, required: false },
+  { key: "status", label: "状态", visible: true, required: false },
+  { key: "address", label: "地址", visible: false, required: false },
+  { key: "createTime", label: "创建时间", visible: true, required: false }
+])
+
+const columnVisibility = computed(() => {
+  const visibility: Record<string, boolean> = {}
+  columnConfigs.value.forEach(config => {
+    visibility[config.key] = config.visible
+  })
+  return visibility
+})
+
+function getDisplayValue(value: any): string {
+  return value !== undefined && value !== null && value !== "" ? String(value) : "暂无数据"
+}
+
+function getIdDisplayValue(row: any): string {
+  const id = row?.id
+  if (id === undefined || id === null || id === "" || id === 0) {
+    return "暂无数据"
+  }
+  return String(id)
+}
 
 // #region 增
 const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
@@ -157,6 +197,9 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           </el-button>
         </div>
         <div>
+          <el-tooltip content="列设置">
+            <el-button type="primary" :icon="Setting" circle @click="columnSettingsVisible = true" />
+          </el-tooltip>
           <el-tooltip content="下载">
             <el-button type="primary" :icon="Download" circle />
           </el-tooltip>
@@ -168,20 +211,42 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
       <div class="table-wrapper">
         <el-table :data="tableData">
           <el-table-column type="selection" width="50" align="center" />
-          <el-table-column prop="username" label="用户名" align="center" />
-          <el-table-column prop="roles" label="角色" align="center">
+          <el-table-column v-if="columnVisibility.id" prop="id" label="编号" align="center">
+            <template #default="scope">
+              {{ getIdDisplayValue(scope.row) }}
+            </template>
+          </el-table-column>
+          <el-table-column v-if="columnVisibility.username" prop="username" label="用户名" align="center">
+            <template #default="scope">
+              {{ getDisplayValue(scope.row.username) }}
+            </template>
+          </el-table-column>
+          <el-table-column v-if="columnVisibility.gender" prop="gender" label="性别" align="center">
+            <template #default="scope">
+              {{ getDisplayValue(scope.row.gender) }}
+            </template>
+          </el-table-column>
+          <el-table-column v-if="columnVisibility.roles" prop="roles" label="角色" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
                 admin
               </el-tag>
               <el-tag v-else type="warning" effect="plain" disable-transitions>
-                {{ scope.row.roles }}
+                {{ getDisplayValue(scope.row.roles) }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
-          <el-table-column prop="status" label="状态" align="center">
+          <el-table-column v-if="columnVisibility.phone" prop="phone" label="手机号" align="center">
+            <template #default="scope">
+              {{ getDisplayValue(scope.row.phone) }}
+            </template>
+          </el-table-column>
+          <el-table-column v-if="columnVisibility.email" prop="email" label="邮箱" align="center">
+            <template #default="scope">
+              {{ getDisplayValue(scope.row.email) }}
+            </template>
+          </el-table-column>
+          <el-table-column v-if="columnVisibility.status" prop="status" label="状态" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
                 启用
@@ -191,7 +256,16 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="createTime" label="创建时间" align="center" />
+          <el-table-column v-if="columnVisibility.address" prop="address" label="地址" align="center">
+            <template #default="scope">
+              {{ getDisplayValue(scope.row.address) }}
+            </template>
+          </el-table-column>
+          <el-table-column v-if="columnVisibility.createTime" prop="createTime" label="创建时间" align="center">
+            <template #default="scope">
+              {{ getDisplayValue(scope.row.createTime) }}
+            </template>
+          </el-table-column>
           <el-table-column fixed="right" label="操作" width="150" align="center">
             <template #default="scope">
               <el-button type="primary" text bg size="small" @click="handleUpdate(scope.row)">
@@ -241,6 +315,17 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </el-button>
       </template>
     </el-dialog>
+    <!-- 列设置 -->
+    <el-dialog v-model="columnSettingsVisible" title="列设置" width="30%">
+      <div class="column-settings">
+        <div v-for="config in columnConfigs" :key="config.key" class="column-item">
+          <el-checkbox v-model="config.visible" :disabled="config.required">
+            {{ config.label }}
+          </el-checkbox>
+          <span v-if="config.required" class="required-tip">(必选)</span>
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -269,5 +354,27 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.column-settings {
+  padding: 10px 0;
+}
+
+.column-item {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid #f0f0f0;
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.required-tip {
+  margin-left: 8px;
+  color: #909399;
+  font-size: 12px;
 }
 </style>
