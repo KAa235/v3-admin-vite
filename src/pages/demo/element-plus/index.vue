@@ -3,13 +3,96 @@ import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/t
 import type { FormRules } from "element-plus"
 import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
 import { usePagination } from "@@/composables/usePagination"
-import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
+import { CirclePlus, Delete, Delete as DeleteIcon, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
 
 defineOptions({
   // 命名当前组件
   name: "ElementPlus"
 })
+
+const tableRef = useTemplateRef("tableRef")
+
+const selectedRows = ref<TableData[]>([])
+
+function handleSelectionChange(val: TableData[]) {
+  selectedRows.value = val
+}
+
+const dragItem = ref<TableData | null>(null)
+const isDragOver = ref(false)
+
+function handleDragStart(row: TableData, event: DragEvent) {
+  dragItem.value = row
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = "move"
+    event.dataTransfer.setData("text/plain", row.id.toString())
+  }
+}
+
+function handleDragOver(event: DragEvent) {
+  event.preventDefault()
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = "move"
+  }
+  isDragOver.value = true
+}
+
+function handleDragLeave() {
+  isDragOver.value = false
+}
+
+async function handleDrop() {
+  try {
+    if (selectedRows.value.length > 0) {
+      selectedRows.value.forEach((row) => {
+        const index = tableData.value.findIndex(item => item.id === row.id)
+        if (index > -1) {
+          tableData.value.splice(index, 1)
+        }
+      })
+      ElMessage.success(`删除成功，共删除 ${selectedRows.value.length} 条数据`)
+      selectedRows.value = []
+      if (tableRef.value) {
+        tableRef.value.clearSelection()
+      }
+    } else if (dragItem.value) {
+      const index = tableData.value.findIndex(item => item.id === dragItem.value?.id)
+      if (index > -1) {
+        tableData.value.splice(index, 1)
+      }
+      ElMessage.success("删除成功")
+    }
+  } catch {
+    ElMessage.error("删除失败")
+  }
+  dragItem.value = null
+  isDragOver.value = false
+}
+
+function handleBatchDelete() {
+  if (selectedRows.value.length === 0) {
+    ElMessage.warning("请选择要删除的数据")
+    return
+  }
+  ElMessageBox.confirm(`确定删除选中的 ${selectedRows.value.length} 条数据？`, "提示", {
+    confirmButtonText: "确定",
+    cancelButtonText: "取消",
+    type: "warning"
+  }).then(() => {
+    selectedRows.value.forEach((row) => {
+      const index = tableData.value.findIndex(item => item.id === row.id)
+      if (index > -1) {
+        tableData.value.splice(index, 1)
+      }
+    })
+    ElMessage.success(`批量删除成功，共删除 ${selectedRows.value.length} 条数据`)
+    selectedRows.value = []
+    if (tableRef.value) {
+      tableRef.value.clearSelection()
+    }
+  })
+}
 
 const loading = ref<boolean>(false)
 
@@ -152,7 +235,7 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           <el-button type="primary" :icon="CirclePlus" @click="dialogVisible = true">
             新增用户
           </el-button>
-          <el-button type="danger" :icon="Delete">
+          <el-button type="danger" :icon="Delete" @click="handleBatchDelete">
             批量删除
           </el-button>
         </div>
@@ -166,8 +249,23 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </div>
       </div>
       <div class="table-wrapper">
-        <el-table :data="tableData">
+        <el-table
+          ref="tableRef"
+          :data="tableData"
+          @selection-change="handleSelectionChange"
+        >
           <el-table-column type="selection" width="50" align="center" />
+          <el-table-column label="拖动" width="80" align="center">
+            <template #default="scope">
+              <el-icon
+                class="drag-handle"
+                :draggable="true"
+                @dragstart="handleDragStart(scope.row, $event)"
+              >
+                <el-icon><i class="el-icon-rank" /></el-icon>
+              </el-icon>
+            </template>
+          </el-table-column>
           <el-table-column prop="username" label="用户名" align="center" />
           <el-table-column prop="roles" label="角色" align="center">
             <template #default="scope">
@@ -217,6 +315,19 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         />
       </div>
     </el-card>
+    <div
+      v-if="dragItem !== null"
+      class="drop-zone"
+      :class="{ 'drop-zone-over': isDragOver }"
+      @dragover="handleDragOver"
+      @dragleave="handleDragLeave"
+      @drop="handleDrop"
+    >
+      <el-icon class="delete-icon">
+        <DeleteIcon />
+      </el-icon>
+      <span class="drop-text">将数据拖动到此处删除</span>
+    </div>
     <!-- 新增/修改 -->
     <el-dialog
       v-model="dialogVisible"
@@ -269,5 +380,48 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.drop-zone {
+  margin-top: 20px;
+  padding: 40px;
+  border: 3px dashed #dcdfe6;
+  border-radius: 8px;
+  text-align: center;
+  transition: all 0.3s ease;
+  background-color: #fafafa;
+}
+
+.drop-zone-over {
+  border-color: #f56c6c;
+  background-color: #fef0f0;
+}
+
+.delete-icon {
+  font-size: 48px;
+  color: #909399;
+  margin-bottom: 10px;
+  transition: color 0.3s ease;
+}
+
+.drop-zone-over .delete-icon {
+  color: #f56c6c;
+}
+
+.drop-text {
+  font-size: 16px;
+  color: #606266;
+}
+
+.drag-handle {
+  cursor: move;
+  font-size: 20px;
+  color: #409eff;
+  transition: all 0.3s ease;
+}
+
+.drag-handle:hover {
+  color: #66b1ff;
+  transform: scale(1.2);
 }
 </style>
