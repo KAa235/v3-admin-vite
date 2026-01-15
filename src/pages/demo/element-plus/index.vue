@@ -3,17 +3,24 @@ import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/t
 import type { FormRules } from "element-plus"
 import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
 import { usePagination } from "@@/composables/usePagination"
-import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
+import { CirclePlus, Delete, Download, Rank, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
 
 defineOptions({
-  // 命名当前组件
   name: "ElementPlus"
 })
 
 const loading = ref<boolean>(false)
 
 const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
+
+const deleteZoneRef = useTemplateRef("deleteZoneRef")
+const selectedRows = ref<TableData[]>([])
+const draggedRows = ref<TableData[]>([])
+const isDragging = ref(false)
+const isDraggingOverDeleteZone = ref(false)
+
+const tableData = ref<TableData[]>([])
 
 // #region 增
 const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
@@ -70,6 +77,80 @@ function handleDelete(row: TableData) {
     })
   })
 }
+
+function handleBatchDelete() {
+  if (selectedRows.value.length === 0) {
+    ElMessage.warning("请先选择要删除的数据")
+    return
+  }
+  ElMessageBox.confirm(`正在删除 ${selectedRows.value.length} 条数据，确认删除？`, "提示", {
+    confirmButtonText: "确定",
+    cancelButtonText: "取消",
+    type: "warning"
+  }).then(() => {
+    const deletePromises = selectedRows.value.map(row => deleteTableDataApi(row.id))
+    Promise.all(deletePromises).then(() => {
+      ElMessage.success("删除成功")
+      selectedRows.value = []
+      getTableData()
+    })
+  })
+}
+
+function handleSelectionChange(selection: TableData[]) {
+  selectedRows.value = selection
+}
+
+function handleRowDragStart(row: TableData, event: DragEvent) {
+  isDragging.value = true
+  draggedRows.value = [row]
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = "move"
+    event.dataTransfer.setData("text/plain", JSON.stringify(row))
+  }
+}
+
+function handleSelectionDragStart(event: DragEvent) {
+  if (selectedRows.value.length === 0) {
+    event.preventDefault()
+    return
+  }
+  isDragging.value = true
+  draggedRows.value = [...selectedRows.value]
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = "move"
+    event.dataTransfer.setData("text/plain", JSON.stringify(selectedRows.value))
+  }
+}
+
+function handleDragEnd() {
+  isDragging.value = false
+  draggedRows.value = []
+  isDraggingOverDeleteZone.value = false
+}
+
+function handleDragOverDeleteZone(e: DragEvent) {
+  e.preventDefault()
+  isDraggingOverDeleteZone.value = true
+}
+
+function handleDragLeaveDeleteZone() {
+  isDraggingOverDeleteZone.value = false
+}
+
+function handleDropOnDeleteZone(e: DragEvent) {
+  e.preventDefault()
+  if (draggedRows.value.length > 0) {
+    const count = draggedRows.value.length
+    const deletePromises = draggedRows.value.map(row => deleteTableDataApi(row.id))
+    Promise.all(deletePromises).then(() => {
+      ElMessage.success(`删除成功，共删除 ${count} 条数据`)
+      selectedRows.value = []
+      getTableData()
+    })
+  }
+  isDraggingOverDeleteZone.value = false
+}
 // #endregion
 
 // #region 改
@@ -80,8 +161,6 @@ function handleUpdate(row: TableData) {
 // #endregion
 
 // #region 查
-const tableData = ref<TableData[]>([])
-
 const searchFormRef = useTemplateRef("searchFormRef")
 
 const searchData = reactive({
@@ -152,8 +231,18 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           <el-button type="primary" :icon="CirclePlus" @click="dialogVisible = true">
             新增用户
           </el-button>
-          <el-button type="danger" :icon="Delete">
+          <el-button type="danger" :icon="Delete" @click="handleBatchDelete">
             批量删除
+          </el-button>
+          <el-button
+            v-if="selectedRows.length > 0"
+            type="danger"
+            :icon="Delete"
+            draggable="true"
+            @dragstart="handleSelectionDragStart"
+            @dragend="handleDragEnd"
+          >
+            拖拽批量删除
           </el-button>
         </div>
         <div>
@@ -166,8 +255,26 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </div>
       </div>
       <div class="table-wrapper">
-        <el-table :data="tableData">
+        <el-table
+          :data="tableData"
+          @selection-change="handleSelectionChange"
+          row-key="id"
+        >
           <el-table-column type="selection" width="50" align="center" />
+          <el-table-column label="拖拽" width="60" align="center">
+            <template #default="scope">
+              <div
+                class="drag-handle"
+                draggable="true"
+                @dragstart="(e) => handleRowDragStart(scope.row, e)"
+                @dragend="handleDragEnd"
+              >
+                <el-icon :size="20">
+                  <Rank />
+                </el-icon>
+              </div>
+            </template>
+          </el-table-column>
           <el-table-column prop="username" label="用户名" align="center" />
           <el-table-column prop="roles" label="角色" align="center">
             <template #default="scope">
@@ -216,6 +323,22 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           @current-change="handleCurrentChange"
         />
       </div>
+      <Transition name="delete-zone">
+        <div
+          v-if="isDragging"
+          ref="deleteZoneRef"
+          class="delete-zone"
+          :class="{ 'delete-zone-active': isDraggingOverDeleteZone }"
+          @dragover="handleDragOverDeleteZone"
+          @dragleave="handleDragLeaveDeleteZone"
+          @drop="handleDropOnDeleteZone"
+        >
+          <el-icon :size="32">
+            <Delete />
+          </el-icon>
+          <span>拖拽到此处删除</span>
+        </div>
+      </Transition>
     </el-card>
     <!-- 新增/修改 -->
     <el-dialog
@@ -269,5 +392,62 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.drag-handle {
+  cursor: move;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  color: var(--el-text-color-secondary);
+  transition: color 0.3s;
+
+  &:hover {
+    color: var(--el-color-primary);
+  }
+}
+
+.delete-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 120px;
+  border: 2px dashed var(--el-border-color);
+  border-radius: 8px;
+  background-color: var(--el-fill-color-light);
+  color: var(--el-text-color-secondary);
+  transition: all 0.3s;
+  margin-top: 20px;
+
+  .el-icon {
+    margin-bottom: 8px;
+    transition: color 0.3s;
+  }
+
+  span {
+    font-size: 14px;
+  }
+
+  &.delete-zone-active {
+    border-color: var(--el-color-danger);
+    background-color: var(--el-color-danger-light-9);
+    color: var(--el-color-danger);
+
+    .el-icon {
+      color: var(--el-color-danger);
+    }
+  }
+}
+
+.delete-zone-enter-active,
+.delete-zone-leave-active {
+  transition: all 0.3s ease;
+}
+
+.delete-zone-enter-from,
+.delete-zone-leave-to {
+  opacity: 0;
+  transform: translateY(20px);
 }
 </style>
