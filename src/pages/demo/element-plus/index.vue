@@ -3,11 +3,10 @@ import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/t
 import type { FormRules } from "element-plus"
 import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
 import { usePagination } from "@@/composables/usePagination"
-import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
+import { CirclePlus, Delete, Download, Lock, Refresh, RefreshRight, Search, Unlock } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
 
 defineOptions({
-  // 命名当前组件
   name: "ElementPlus"
 })
 
@@ -116,6 +115,68 @@ function resetSearch() {
 }
 // #endregion
 
+// #region 列冻结
+const frozenColumns = ref<Set<string>>(new Set())
+
+const originalColumnOrder = [
+  "selection",
+  "username",
+  "roles",
+  "phone",
+  "email",
+  "status",
+  "createTime",
+  "actions"
+]
+
+const currentColumnOrder = ref<string[]>([...originalColumnOrder])
+
+function toggleFreeze(columnKey: string) {
+  if (frozenColumns.value.has(columnKey)) {
+    frozenColumns.value.delete(columnKey)
+    restoreColumnOrder(columnKey)
+  } else {
+    frozenColumns.value.add(columnKey)
+    freezeColumn(columnKey)
+  }
+}
+
+function freezeColumn(columnKey: string) {
+  const index = currentColumnOrder.value.indexOf(columnKey)
+  if (index > -1) {
+    currentColumnOrder.value.splice(index, 1)
+    currentColumnOrder.value.unshift(columnKey)
+  }
+}
+
+function restoreColumnOrder(columnKey: string) {
+  const currentIndex = currentColumnOrder.value.indexOf(columnKey)
+  if (currentIndex > -1) {
+    currentColumnOrder.value.splice(currentIndex, 1)
+    let insertIndex = 0
+    const positionInOriginal = originalColumnOrder.indexOf(columnKey)
+    for (let i = 0; i < originalColumnOrder.length; i++) {
+      if (frozenColumns.value.has(originalColumnOrder[i])) {
+        insertIndex++
+      } else if (originalColumnOrder[i] === columnKey) {
+        break
+      } else if (i < positionInOriginal) {
+        insertIndex++
+      }
+    }
+    currentColumnOrder.value.splice(insertIndex, 0, columnKey)
+  }
+}
+
+function isColumnFrozen(columnKey: string): boolean {
+  return frozenColumns.value.has(columnKey)
+}
+
+function getColumnClass(columnKey: string): string {
+  return isColumnFrozen(columnKey) ? "frozen-column" : ""
+}
+// #endregion
+
 // 监听分页参数的变化
 watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
 </script>
@@ -167,41 +228,184 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
       </div>
       <div class="table-wrapper">
         <el-table :data="tableData">
-          <el-table-column type="selection" width="50" align="center" />
-          <el-table-column prop="username" label="用户名" align="center" />
-          <el-table-column prop="roles" label="角色" align="center">
-            <template #default="scope">
-              <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
-                admin
-              </el-tag>
-              <el-tag v-else type="warning" effect="plain" disable-transitions>
-                {{ scope.row.roles }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
-          <el-table-column prop="status" label="状态" align="center">
-            <template #default="scope">
-              <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
-                启用
-              </el-tag>
-              <el-tag v-else type="danger" effect="plain" disable-transitions>
-                禁用
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="createTime" label="创建时间" align="center" />
-          <el-table-column fixed="right" label="操作" width="150" align="center">
-            <template #default="scope">
-              <el-button type="primary" text bg size="small" @click="handleUpdate(scope.row)">
-                修改
-              </el-button>
-              <el-button type="danger" text bg size="small" @click="handleDelete(scope.row)">
-                删除
-              </el-button>
-            </template>
-          </el-table-column>
+          <template v-for="columnKey in currentColumnOrder" :key="columnKey">
+            <el-table-column
+              v-if="columnKey === 'selection'"
+              type="selection"
+              width="50"
+              align="center"
+              :class-name="getColumnClass('selection')"
+            >
+              <template #header>
+                <div class="column-header">
+                  <span>选择</span>
+                  <el-button
+                    :icon="isColumnFrozen('selection') ? Unlock : Lock"
+                    size="small"
+                    text
+                    @click="toggleFreeze('selection')"
+                  />
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-else-if="columnKey === 'username'"
+              prop="username"
+              label="用户名"
+              align="center"
+              :class-name="getColumnClass('username')"
+            >
+              <template #header>
+                <div class="column-header">
+                  <span>用户名</span>
+                  <el-button
+                    :icon="isColumnFrozen('username') ? Unlock : Lock"
+                    size="small"
+                    text
+                    @click="toggleFreeze('username')"
+                  />
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-else-if="columnKey === 'roles'"
+              prop="roles"
+              label="角色"
+              align="center"
+              :class-name="getColumnClass('roles')"
+            >
+              <template #header>
+                <div class="column-header">
+                  <span>角色</span>
+                  <el-button
+                    :icon="isColumnFrozen('roles') ? Unlock : Lock"
+                    size="small"
+                    text
+                    @click="toggleFreeze('roles')"
+                  />
+                </div>
+              </template>
+              <template #default="scope">
+                <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
+                  admin
+                </el-tag>
+                <el-tag v-else type="warning" effect="plain" disable-transitions>
+                  {{ scope.row.roles }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-else-if="columnKey === 'phone'"
+              prop="phone"
+              label="手机号"
+              align="center"
+              :class-name="getColumnClass('phone')"
+            >
+              <template #header>
+                <div class="column-header">
+                  <span>手机号</span>
+                  <el-button
+                    :icon="isColumnFrozen('phone') ? Unlock : Lock"
+                    size="small"
+                    text
+                    @click="toggleFreeze('phone')"
+                  />
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-else-if="columnKey === 'email'"
+              prop="email"
+              label="邮箱"
+              align="center"
+              :class-name="getColumnClass('email')"
+            >
+              <template #header>
+                <div class="column-header">
+                  <span>邮箱</span>
+                  <el-button
+                    :icon="isColumnFrozen('email') ? Unlock : Lock"
+                    size="small"
+                    text
+                    @click="toggleFreeze('email')"
+                  />
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-else-if="columnKey === 'status'"
+              prop="status"
+              label="状态"
+              align="center"
+              :class-name="getColumnClass('status')"
+            >
+              <template #header>
+                <div class="column-header">
+                  <span>状态</span>
+                  <el-button
+                    :icon="isColumnFrozen('status') ? Unlock : Lock"
+                    size="small"
+                    text
+                    @click="toggleFreeze('status')"
+                  />
+                </div>
+              </template>
+              <template #default="scope">
+                <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
+                  启用
+                </el-tag>
+                <el-tag v-else type="danger" effect="plain" disable-transitions>
+                  禁用
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-else-if="columnKey === 'createTime'"
+              prop="createTime"
+              label="创建时间"
+              align="center"
+              :class-name="getColumnClass('createTime')"
+            >
+              <template #header>
+                <div class="column-header">
+                  <span>创建时间</span>
+                  <el-button
+                    :icon="isColumnFrozen('createTime') ? Unlock : Lock"
+                    size="small"
+                    text
+                    @click="toggleFreeze('createTime')"
+                  />
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-else-if="columnKey === 'actions'"
+              label="操作"
+              width="150"
+              align="center"
+              :class-name="getColumnClass('actions')"
+            >
+              <template #header>
+                <div class="column-header">
+                  <span>操作</span>
+                  <el-button
+                    :icon="isColumnFrozen('actions') ? Unlock : Lock"
+                    size="small"
+                    text
+                    @click="toggleFreeze('actions')"
+                  />
+                </div>
+              </template>
+              <template #default="scope">
+                <el-button type="primary" text bg size="small" @click="handleUpdate(scope.row)">
+                  修改
+                </el-button>
+                <el-button type="danger" text bg size="small" @click="handleDelete(scope.row)">
+                  删除
+                </el-button>
+              </template>
+            </el-table-column>
+          </template>
         </el-table>
       </div>
       <div class="pager-wrapper">
@@ -269,5 +473,20 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.column-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:deep(.frozen-column) {
+  background-color: #f5f7fa !important;
+}
+
+:deep(.frozen-column .cell) {
+  background-color: #f5f7fa !important;
 }
 </style>
