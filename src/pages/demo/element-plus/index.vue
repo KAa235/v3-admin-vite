@@ -15,6 +15,36 @@ const loading = ref<boolean>(false)
 
 const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
 
+const activeCell = ref<{ rowId: number; column: string } | null>(null)
+
+function handleCellClick(rowId: number, column: string) {
+  activeCell.value = { rowId, column }
+}
+
+function resetActiveCell() {
+  activeCell.value = null
+}
+
+function getDisplayValue(value: string, rowId: number, column: string) {
+  if (activeCell.value?.rowId === rowId && activeCell.value?.column === column) {
+    return value
+  }
+  return "*****"
+}
+
+onMounted(() => {
+  document.addEventListener("click", (e) => {
+    const target = e.target as HTMLElement
+    if (!target.closest(".cell-content")) {
+      resetActiveCell()
+    }
+  })
+})
+
+onUnmounted(() => {
+  document.removeEventListener("click", resetActiveCell)
+})
+
 // #region 增
 const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
   id: undefined,
@@ -179,8 +209,20 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
+          <el-table-column prop="phone" label="手机号" align="center">
+            <template #default="scope">
+              <div class="cell-content" @click="handleCellClick(scope.row.id, 'phone')">
+                {{ getDisplayValue(scope.row.phone, scope.row.id, "phone") }}
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column prop="email" label="邮箱" align="center">
+            <template #default="scope">
+              <div class="cell-content" @click="handleCellClick(scope.row.id, 'email')">
+                {{ getDisplayValue(scope.row.email, scope.row.id, "email") }}
+              </div>
+            </template>
+          </el-table-column>
           <el-table-column prop="status" label="状态" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
@@ -269,5 +311,15 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.cell-content {
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.2s;
+
+  &:hover {
+    color: var(--el-color-primary);
+  }
 }
 </style>
