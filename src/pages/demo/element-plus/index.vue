@@ -3,7 +3,10 @@ import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/t
 import type { FormRules } from "element-plus"
 import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
 import { usePagination } from "@@/composables/usePagination"
-import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
+import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search, Lock, Unlock } from "@element-plus/icons-vue"
+import { ref, reactive, watch } from "vue"
+import { ElMessage, ElMessageBox } from "element-plus"
+import type { FormInstance } from "element-plus"
 import { cloneDeep } from "lodash-es"
 
 defineOptions({
@@ -24,7 +27,7 @@ const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
 
 const dialogVisible = ref<boolean>(false)
 
-const formRef = useTemplateRef("formRef")
+const formRef = ref<FormInstance>()
 
 const formData = ref<CreateOrUpdateTableRequestData>(cloneDeep(DEFAULT_FORM_DATA))
 
@@ -82,7 +85,55 @@ function handleUpdate(row: TableData) {
 // #region 查
 const tableData = ref<TableData[]>([])
 
-const searchFormRef = useTemplateRef("searchFormRef")
+// 列配置相关
+const columns = ref([
+  { prop: 'username', label: '用户名', align: 'center', frozen: false, originalIndex: 0 },
+  { prop: 'roles', label: '角色', align: 'center', frozen: false, originalIndex: 1 },
+  { prop: 'phone', label: '手机号', align: 'center', frozen: false, originalIndex: 2 },
+  { prop: 'email', label: '邮箱', align: 'center', frozen: false, originalIndex: 3 },
+  { prop: 'status', label: '状态', align: 'center', frozen: false, originalIndex: 4 },
+  { prop: 'createTime', label: '创建时间', align: 'center', frozen: false, originalIndex: 5 },
+  { prop: 'action', label: '操作', align: 'center', frozen: false, originalIndex: 6 },
+])
+
+function toggleFrozen(column: any) {
+  if (column.frozen) {
+    // 解冻：恢复到原位置
+    column.frozen = false
+    // 找到原位置
+    const unfrozenColumns = columns.value.filter(c => !c.frozen)
+    const insertIndex = unfrozenColumns.findIndex(c => c.originalIndex > column.originalIndex)
+    // 从当前位置移除
+    const currentIndex = columns.value.indexOf(column)
+    columns.value.splice(currentIndex, 1)
+    // 插入到原位置
+    if (insertIndex === -1) {
+      columns.value.push(column)
+    } else {
+      columns.value.splice(insertIndex, 0, column)
+    }
+  } else {
+    // 冻结：移到最左侧（在选择列之后）
+    column.frozen = true
+    // 找到所有已冻结的列
+    const frozenColumns = columns.value.filter(c => c.frozen)
+    const insertIndex = frozenColumns.length > 0 
+      ? columns.value.indexOf(frozenColumns[frozenColumns.length - 1]) + 1 
+      : 1 // 在选择列之后（最左侧）
+    // 从当前位置移除
+    const currentIndex = columns.value.indexOf(column)
+    columns.value.splice(currentIndex, 1)
+    // 插入到最左侧
+    columns.value.splice(insertIndex, 0, column)
+  }
+}
+
+function cellClass({ row, column }: any) {
+  const col = columns.value.find(c => c.prop === column.prop)
+  return col?.frozen ? 'frozen-column' : ''
+}
+
+const searchFormRef = ref<FormInstance>
 
 const searchData = reactive({
   username: "",
@@ -166,40 +217,55 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </div>
       </div>
       <div class="table-wrapper">
-        <el-table :data="tableData">
+        <el-table :data="tableData" :cell-class-name="cellClass">
           <el-table-column type="selection" width="50" align="center" />
-          <el-table-column prop="username" label="用户名" align="center" />
-          <el-table-column prop="roles" label="角色" align="center">
-            <template #default="scope">
-              <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
-                admin
-              </el-tag>
-              <el-tag v-else type="warning" effect="plain" disable-transitions>
-                {{ scope.row.roles }}
-              </el-tag>
+          <el-table-column
+            v-for="col in columns"
+            :key="col.prop"
+            :prop="col.prop"
+            :label="col.label"
+            :align="col.align"
+          >
+            <template #header>
+              <div class="header-wrapper">
+                <span>{{ col.label }}</span>
+                <el-tooltip :content="col.frozen ? '取消冻结' : '冻结在左侧'">
+                  <el-button
+                    type="primary"
+                    :icon="col.frozen ? Unlock : Lock"
+                    circle
+                    size="small"
+                    @click="toggleFrozen(col)"
+                  />
+                </el-tooltip>
+              </div>
             </template>
-          </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
-          <el-table-column prop="status" label="状态" align="center">
             <template #default="scope">
-              <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
-                启用
-              </el-tag>
-              <el-tag v-else type="danger" effect="plain" disable-transitions>
-                禁用
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="createTime" label="创建时间" align="center" />
-          <el-table-column fixed="right" label="操作" width="150" align="center">
-            <template #default="scope">
-              <el-button type="primary" text bg size="small" @click="handleUpdate(scope.row)">
-                修改
-              </el-button>
-              <el-button type="danger" text bg size="small" @click="handleDelete(scope.row)">
-                删除
-              </el-button>
+              <template v-if="col.prop === 'roles'">
+                <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
+                  admin
+                </el-tag>
+                <el-tag v-else type="warning" effect="plain" disable-transitions>
+                  {{ scope.row.roles }}
+                </el-tag>
+              </template>
+              <template v-else-if="col.prop === 'status'">
+                <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
+                  启用
+                </el-tag>
+                <el-tag v-else type="danger" effect="plain" disable-transitions>
+                  禁用
+                </el-tag>
+              </template>
+              <template v-else-if="col.prop === 'action'">
+                <el-button type="primary" text bg size="small" @click="handleUpdate(scope.row)">
+                  修改
+                </el-button>
+                <el-button type="danger" text bg size="small" @click="handleDelete(scope.row)">
+                  删除
+                </el-button>
+              </template>
+              <template v-else>{{ scope.row[col.prop] }}</template>
             </template>
           </el-table-column>
         </el-table>
@@ -269,5 +335,16 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.header-wrapper {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 4px;
+}
+
+:deep(.frozen-column) {
+  background-color: #f5f5f5 !important;
 }
 </style>
