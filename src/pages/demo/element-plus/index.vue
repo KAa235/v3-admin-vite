@@ -118,6 +118,27 @@ function resetSearch() {
 
 // 监听分页参数的变化
 watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+
+// #region 敏感数据显示控制
+const visibleCell = reactive<{ rowId: number | string | null; field: string }>({
+  rowId: null,
+  field: ''
+})
+
+function handleCellClick(row: TableData, field: string) {
+  visibleCell.rowId = row.id
+  visibleCell.field = field
+}
+
+function handleCellBlur() {
+  visibleCell.rowId = null
+  visibleCell.field = ''
+}
+
+function isCellVisible(row: TableData, field: string) {
+  return visibleCell.rowId === row.id && visibleCell.field === field
+}
+// #endregion
 </script>
 
 <template>
@@ -179,8 +200,30 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
+          <el-table-column label="手机号" align="center">
+            <template #default="scope">
+              <span
+                class="sensitive-cell"
+                @click="handleCellClick(scope.row, 'phone')"
+                @blur="handleCellBlur"
+                tabindex="0"
+              >
+                {{ isCellVisible(scope.row, 'phone') ? scope.row.phone : '*****' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="邮箱" align="center">
+            <template #default="scope">
+              <span
+                class="sensitive-cell"
+                @click="handleCellClick(scope.row, 'email')"
+                @blur="handleCellBlur"
+                tabindex="0"
+              >
+                {{ isCellVisible(scope.row, 'email') ? scope.row.email : '*****' }}
+              </span>
+            </template>
+          </el-table-column>
           <el-table-column prop="status" label="状态" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
@@ -269,5 +312,10 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.sensitive-cell {
+  cursor: pointer;
+  user-select: text;
 }
 </style>
