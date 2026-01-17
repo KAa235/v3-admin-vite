@@ -89,6 +89,24 @@ const searchData = reactive({
   phone: ""
 })
 
+// 显示原始数据的单元格key
+const showRawDataKey = ref<string | null>(null)
+
+function handleCellClick(row: TableData, column: any) {
+  if (column.prop === 'phone' || column.prop === 'email') {
+    showRawDataKey.value = `${row.id}-${column.prop}`
+  }
+}
+
+function handleDocumentClick(event: MouseEvent) {
+  const target = event.target as HTMLElement
+  const isPhoneOrEmailSpan = target.classList.contains('phone-email-span')
+  
+  if (!isPhoneOrEmailSpan) {
+    showRawDataKey.value = null
+  }
+}
+
 function getTableData() {
   loading.value = true
   getTableDataApi({
@@ -118,6 +136,15 @@ function resetSearch() {
 
 // 监听分页参数的变化
 watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+
+// 监听document点击事件
+onMounted(() => {
+  document.addEventListener('click', handleDocumentClick)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('click', handleDocumentClick)
+})
 </script>
 
 <template>
@@ -166,7 +193,7 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </div>
       </div>
       <div class="table-wrapper">
-        <el-table :data="tableData">
+        <el-table :data="tableData" @cell-click="handleCellClick">
           <el-table-column type="selection" width="50" align="center" />
           <el-table-column prop="username" label="用户名" align="center" />
           <el-table-column prop="roles" label="角色" align="center">
@@ -179,8 +206,20 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
+          <el-table-column prop="phone" label="手机号" align="center">
+            <template #default="scope">
+              <span class="phone-email-span" @click="showRawDataKey = `${scope.row.id}-phone`">
+                {{ showRawDataKey === `${scope.row.id}-phone` ? scope.row.phone : '*****' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="email" label="邮箱" align="center">
+            <template #default="scope">
+              <span class="phone-email-span" @click="showRawDataKey = `${scope.row.id}-email`">
+                {{ showRawDataKey === `${scope.row.id}-email` ? scope.row.email : '*****' }}
+              </span>
+            </template>
+          </el-table-column>
           <el-table-column prop="status" label="状态" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
