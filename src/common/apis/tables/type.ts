@@ -23,6 +23,8 @@ export interface TableData {
   roles: string
   status: boolean
   username: string
+  gender?: string
+  address?: string
 }
 
 export type TableResponseData = ApiResponseData<{
