@@ -3,7 +3,7 @@ import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/t
 import type { FormRules } from "element-plus"
 import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
 import { usePagination } from "@@/composables/usePagination"
-import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
+import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search, Setting } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
 
 defineOptions({
@@ -116,6 +116,57 @@ function resetSearch() {
 }
 // #endregion
 
+// #region 列设置
+const columnSettingsVisible = ref<boolean>(false)
+
+// 定义所有列的配置
+const allColumns = [
+  { key: 'id', label: '编号', required: false, defaultVisible: false },
+  { key: 'username', label: '用户名', required: true, defaultVisible: true },
+  { key: 'gender', label: '性别', required: false, defaultVisible: true },
+  { key: 'roles', label: '角色', required: true, defaultVisible: true },
+  { key: 'phone', label: '手机号', required: false, defaultVisible: false },
+  { key: 'email', label: '邮箱', required: false, defaultVisible: false },
+  { key: 'status', label: '状态', required: false, defaultVisible: true },
+  { key: 'address', label: '地址', required: false, defaultVisible: false },
+  { key: 'createTime', label: '创建时间', required: false, defaultVisible: true }
+]
+
+// 列显示状态
+const columnVisibility = ref<Record<string, boolean>>(
+  allColumns.reduce((acc, col) => {
+    acc[col.key] = col.defaultVisible
+    return acc
+  }, {} as Record<string, boolean>)
+)
+
+// 选中的列（用于el-checkbox-group）
+const selectedColumns = computed(() => {
+  return Object.keys(columnVisibility.value).filter(key => columnVisibility.value[key])
+})
+
+// 切换列显示状态
+function toggleColumnVisibility(key: string) {
+  if (allColumns.find(col => col.key === key)?.required) {
+    return // 必须显示的列不允许隐藏
+  }
+  columnVisibility.value[key] = !columnVisibility.value[key]
+}
+
+// 获取可见的列
+function getVisibleColumns() {
+  return allColumns.filter(col => columnVisibility.value[col.key])
+}
+
+// 重置列设置
+function resetColumnSettings() {
+  columnVisibility.value = allColumns.reduce((acc, col) => {
+    acc[col.key] = col.defaultVisible
+    return acc
+  }, {} as Record<string, boolean>)
+}
+// #endregion
+
 // 监听分页参数的变化
 watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
 </script>
@@ -155,6 +206,9 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           <el-button type="danger" :icon="Delete">
             批量删除
           </el-button>
+          <el-button type="info" :icon="Setting" @click="columnSettingsVisible = true">
+            列设置
+          </el-button>
         </div>
         <div>
           <el-tooltip content="下载">
@@ -168,8 +222,18 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
       <div class="table-wrapper">
         <el-table :data="tableData">
           <el-table-column type="selection" width="50" align="center" />
-          <el-table-column prop="username" label="用户名" align="center" />
-          <el-table-column prop="roles" label="角色" align="center">
+          <el-table-column v-if="columnVisibility.id" prop="id" label="编号" align="center">
+            <template #default="scope">
+              暂无数据
+            </template>
+          </el-table-column>
+          <el-table-column v-if="columnVisibility.username" prop="username" label="用户名" align="center" />
+          <el-table-column v-if="columnVisibility.gender" prop="gender" label="性别" align="center">
+            <template #default="scope">
+              {{ scope.row.gender || "暂无数据" }}
+            </template>
+          </el-table-column>
+          <el-table-column v-if="columnVisibility.roles" prop="roles" label="角色" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
                 admin
@@ -179,9 +243,17 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
-          <el-table-column prop="status" label="状态" align="center">
+          <el-table-column v-if="columnVisibility.phone" prop="phone" label="手机号" align="center">
+            <template #default="scope">
+              {{ scope.row.phone || "暂无数据" }}
+            </template>
+          </el-table-column>
+          <el-table-column v-if="columnVisibility.email" prop="email" label="邮箱" align="center">
+            <template #default="scope">
+              {{ scope.row.email || "暂无数据" }}
+            </template>
+          </el-table-column>
+          <el-table-column v-if="columnVisibility.status" prop="status" label="状态" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
                 启用
@@ -191,7 +263,12 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="createTime" label="创建时间" align="center" />
+          <el-table-column v-if="columnVisibility.address" prop="address" label="地址" align="center">
+            <template #default="scope">
+              {{ scope.row.address || "暂无数据" }}
+            </template>
+          </el-table-column>
+          <el-table-column v-if="columnVisibility.createTime" prop="createTime" label="创建时间" align="center" />
           <el-table-column fixed="right" label="操作" width="150" align="center">
             <template #default="scope">
               <el-button type="primary" text bg size="small" @click="handleUpdate(scope.row)">
@@ -241,6 +318,37 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </el-button>
       </template>
     </el-dialog>
+    
+    <!-- 列设置弹窗 -->
+    <el-dialog
+      v-model="columnSettingsVisible"
+      title="列设置"
+      width="30%"
+    >
+      <div class="column-settings">
+        <el-checkbox-group v-model="selectedColumns">
+          <div v-for="column in allColumns" :key="column.key" class="column-item">
+            <el-checkbox 
+              :label="column.key" 
+              :disabled="column.required"
+              :model-value="columnVisibility[column.key]"
+              @change="toggleColumnVisibility(column.key)"
+            >
+              {{ column.label }}
+              <span v-if="column.required" class="required-text">（必显示）</span>
+            </el-checkbox>
+          </div>
+        </el-checkbox-group>
+      </div>
+      <template #footer>
+        <el-button @click="resetColumnSettings">
+          重置
+        </el-button>
+        <el-button type="primary" @click="columnSettingsVisible = false">
+          确定
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -269,5 +377,16 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.column-settings {
+  .column-item {
+    margin-bottom: 10px;
+  }
+  
+  .required-text {
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+  }
 }
 </style>
