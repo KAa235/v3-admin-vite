@@ -3,7 +3,7 @@ import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/t
 import type { FormRules } from "element-plus"
 import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
 import { usePagination } from "@@/composables/usePagination"
-import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
+import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search, Lock } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
 
 defineOptions({
@@ -12,6 +12,29 @@ defineOptions({
 })
 
 const loading = ref<boolean>(false)
+
+const frozenColumns = ref<string[]>([])
+
+function toggleFrozen(prop: string) {
+  const index = frozenColumns.value.indexOf(prop)
+  if (index > -1) {
+    frozenColumns.value.splice(index, 1)
+  } else {
+    frozenColumns.value.unshift(prop)
+  }
+}
+
+function isFrozen(prop: string) {
+  return frozenColumns.value.includes(prop)
+}
+
+function getColumnClass(prop: string) {
+  return isFrozen(prop) ? "frozen-column" : ""
+}
+
+function getColumnFixed(prop: string) {
+  return isFrozen(prop) ? "left" : undefined
+}
 
 const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
 
@@ -167,9 +190,22 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
       </div>
       <div class="table-wrapper">
         <el-table :data="tableData">
-          <el-table-column type="selection" width="50" align="center" />
-          <el-table-column prop="username" label="用户名" align="center" />
-          <el-table-column prop="roles" label="角色" align="center">
+          <el-table-column type="selection" width="50" align="center" fixed="left" />
+          <el-table-column prop="username" label="用户名" align="center" :class-name="getColumnClass('username')" :fixed="getColumnFixed('username')">
+            <template #header>
+              <div class="header-with-freeze">
+                <span>用户名</span>
+                <el-button :icon="Lock" :type="isFrozen('username') ? 'primary' : 'default'" size="small" circle @click.stop="toggleFrozen('username')" />
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column prop="roles" label="角色" align="center" :class-name="getColumnClass('roles')" :fixed="getColumnFixed('roles')">
+            <template #header>
+              <div class="header-with-freeze">
+                <span>角色</span>
+                <el-button :icon="Lock" :type="isFrozen('roles') ? 'primary' : 'default'" size="small" circle @click.stop="toggleFrozen('roles')" />
+              </div>
+            </template>
             <template #default="scope">
               <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
                 admin
@@ -179,9 +215,29 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
-          <el-table-column prop="status" label="状态" align="center">
+          <el-table-column prop="phone" label="手机号" align="center" :class-name="getColumnClass('phone')" :fixed="getColumnFixed('phone')">
+            <template #header>
+              <div class="header-with-freeze">
+                <span>手机号</span>
+                <el-button :icon="Lock" :type="isFrozen('phone') ? 'primary' : 'default'" size="small" circle @click.stop="toggleFrozen('phone')" />
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column prop="email" label="邮箱" align="center" :class-name="getColumnClass('email')" :fixed="getColumnFixed('email')">
+            <template #header>
+              <div class="header-with-freeze">
+                <span>邮箱</span>
+                <el-button :icon="Lock" :type="isFrozen('email') ? 'primary' : 'default'" size="small" circle @click.stop="toggleFrozen('email')" />
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column prop="status" label="状态" align="center" :class-name="getColumnClass('status')" :fixed="getColumnFixed('status')">
+            <template #header>
+              <div class="header-with-freeze">
+                <span>状态</span>
+                <el-button :icon="Lock" :type="isFrozen('status') ? 'primary' : 'default'" size="small" circle @click.stop="toggleFrozen('status')" />
+              </div>
+            </template>
             <template #default="scope">
               <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
                 启用
@@ -191,8 +247,21 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="createTime" label="创建时间" align="center" />
-          <el-table-column fixed="right" label="操作" width="150" align="center">
+          <el-table-column prop="createTime" label="创建时间" align="center" :class-name="getColumnClass('createTime')" :fixed="getColumnFixed('createTime')">
+            <template #header>
+              <div class="header-with-freeze">
+                <span>创建时间</span>
+                <el-button :icon="Lock" :type="isFrozen('createTime') ? 'primary' : 'default'" size="small" circle @click.stop="toggleFrozen('createTime')" />
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column :fixed="isFrozen('action') ? 'left' : 'right'" label="操作" width="150" align="center" :class-name="getColumnClass('action')">
+            <template #header>
+              <div class="header-with-freeze">
+                <span>操作</span>
+                <el-button :icon="Lock" :type="isFrozen('action') ? 'primary' : 'default'" size="small" circle @click.stop="toggleFrozen('action')" />
+              </div>
+            </template>
             <template #default="scope">
               <el-button type="primary" text bg size="small" @click="handleUpdate(scope.row)">
                 修改
@@ -269,5 +338,20 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.header-with-freeze {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+
+  .el-button {
+    padding: 2px;
+  }
+}
+
+:deep(.frozen-column) {
+  background-color: #f0f0f0 !important;
 }
 </style>
