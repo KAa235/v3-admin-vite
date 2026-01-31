@@ -7,13 +7,12 @@ import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@el
 import { cloneDeep } from "lodash-es"
 
 defineOptions({
-  // 命名当前组件
   name: "ElementPlus"
 })
 
 const loading = ref<boolean>(false)
-
 const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
+const tableRef = useTemplateRef("tableRef")
 
 // #region 增
 const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
@@ -23,9 +22,7 @@ const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
 }
 
 const dialogVisible = ref<boolean>(false)
-
 const formRef = useTemplateRef("formRef")
-
 const formData = ref<CreateOrUpdateTableRequestData>(cloneDeep(DEFAULT_FORM_DATA))
 
 const formRules: FormRules<CreateOrUpdateTableRequestData> = {
@@ -72,6 +69,32 @@ function handleDelete(row: TableData) {
 }
 // #endregion
 
+// #region 批量删除
+const selectedRows = ref<TableData[]>([])
+
+function handleSelectionChange(selection: TableData[]) {
+  selectedRows.value = selection
+}
+
+function handleBatchDelete() {
+  if (selectedRows.value.length === 0) {
+    ElMessage.warning("请先选择要删除的数据")
+    return
+  }
+  ElMessageBox.confirm(`正在删除 ${selectedRows.value.length} 条数据，确认删除？`, "提示", {
+    confirmButtonText: "确定",
+    cancelButtonText: "取消",
+    type: "warning"
+  }).then(() => {
+    const deletePromises = selectedRows.value.map(row => deleteTableDataApi(row.id))
+    Promise.all(deletePromises).then(() => {
+      ElMessage.success("删除成功")
+      getTableData()
+    })
+  })
+}
+// #endregion
+
 // #region 改
 function handleUpdate(row: TableData) {
   dialogVisible.value = true
@@ -81,9 +104,7 @@ function handleUpdate(row: TableData) {
 
 // #region 查
 const tableData = ref<TableData[]>([])
-
 const searchFormRef = useTemplateRef("searchFormRef")
-
 const searchData = reactive({
   username: "",
   phone: ""
@@ -114,6 +135,73 @@ function resetSearch() {
   searchFormRef.value?.resetFields()
   handleSearch()
 }
+// #endregion
+
+// #region 拖拽删除
+const draggedRow = ref<TableData | null>(null)
+const isDragOver = ref<boolean>(false)
+
+function makeRowsDraggable() {
+  nextTick(() => {
+    const rows = document.querySelectorAll(".el-table__row")
+    rows.forEach((row, index) => {
+      row.setAttribute("draggable", "true")
+      row.addEventListener("dragstart", (e) => {
+        const target = e.target as HTMLElement
+        const tr = target.closest(".el-table__row") as HTMLElement
+        if (tr) {
+          tr.style.opacity = "0.5"
+        }
+        if (tableData.value[index]) {
+          draggedRow.value = tableData.value[index]
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = "move"
+            e.dataTransfer.dropEffect = "move"
+          }
+        }
+      })
+      row.addEventListener("dragend", (e) => {
+        const target = e.target as HTMLElement
+        const tr = target.closest(".el-table__row") as HTMLElement
+        if (tr) {
+          tr.style.opacity = "1"
+        }
+        draggedRow.value = null
+        isDragOver.value = false
+      })
+    })
+  })
+}
+
+function handleDragOver(e: DragEvent) {
+  e.preventDefault()
+  if (e.dataTransfer) {
+    e.dataTransfer.dropEffect = "move"
+  }
+  isDragOver.value = true
+}
+
+function handleDragLeave() {
+  isDragOver.value = false
+}
+
+function handleDrop() {
+  if (selectedRows.value.length > 0) {
+    const selectedIds = selectedRows.value.map(row => row.id)
+    tableData.value = tableData.value.filter(row => !selectedIds.includes(row.id))
+    ElMessage.success(`删除成功，共删除 ${selectedRows.value.length} 条数据`)
+    selectedRows.value = []
+  } else if (draggedRow.value) {
+    tableData.value = tableData.value.filter(row => row.id !== draggedRow.value!.id)
+    ElMessage.success("删除成功")
+  }
+  draggedRow.value = null
+  isDragOver.value = false
+}
+
+watch(tableData, () => {
+  makeRowsDraggable()
+}, { immediate: true })
 // #endregion
 
 // 监听分页参数的变化
@@ -152,7 +240,7 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           <el-button type="primary" :icon="CirclePlus" @click="dialogVisible = true">
             新增用户
           </el-button>
-          <el-button type="danger" :icon="Delete">
+          <el-button type="danger" :icon="Delete" @click="handleBatchDelete">
             批量删除
           </el-button>
         </div>
@@ -166,7 +254,12 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </div>
       </div>
       <div class="table-wrapper">
-        <el-table :data="tableData">
+        <el-table
+          ref="tableRef"
+          :data="tableData"
+          @selection-change="handleSelectionChange"
+          row-key="id"
+        >
           <el-table-column type="selection" width="50" align="center" />
           <el-table-column prop="username" label="用户名" align="center" />
           <el-table-column prop="roles" label="角色" align="center">
@@ -202,6 +295,9 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-button>
             </template>
           </el-table-column>
+          <template #empty>
+            <el-empty description="暂无数据" />
+          </template>
         </el-table>
       </div>
       <div class="pager-wrapper">
@@ -217,6 +313,24 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         />
       </div>
     </el-card>
+    <div
+      v-show="draggedRow !== null"
+      class="delete-zone"
+      :class="{ 'drag-over': isDragOver }"
+      @dragover="handleDragOver"
+      @dragleave="handleDragLeave"
+      @drop="handleDrop"
+    >
+      <el-icon v-if="isDragOver" :size="48" color="var(--el-color-danger)">
+        <Delete />
+      </el-icon>
+      <el-icon v-else :size="48" color="var(--el-text-color-secondary)">
+        <Delete />
+      </el-icon>
+      <span :class="{ 'text-danger': isDragOver }">
+        {{ isDragOver ? '释放鼠标删除' : '拖动数据到此处删除' }}
+      </span>
+    </div>
     <!-- 新增/修改 -->
     <el-dialog
       v-model="dialogVisible"
@@ -264,10 +378,56 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 
 .table-wrapper {
   margin-bottom: 20px;
+  :deep(.el-table__row) {
+    cursor: grab;
+    &:active {
+      cursor: grabbing;
+    }
+  }
 }
 
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.delete-zone {
+  position: fixed;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 300px;
+  height: 80px;
+  border: 2px dashed var(--el-border-color);
+  border-radius: 12px;
+  background-color: var(--el-fill-color);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all 0.3s ease;
+  z-index: 1000;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+
+  span {
+    font-size: 14px;
+    color: var(--el-text-color-secondary);
+    transition: color 0.3s ease;
+  }
+
+  &.drag-over {
+    border-color: var(--el-color-danger);
+    background-color: rgba(245, 108, 108, 0.1);
+
+    span.text-danger {
+      color: var(--el-color-danger);
+      font-weight: 600;
+    }
+  }
+
+  &:hover {
+    border-color: var(--el-color-danger);
+  }
 }
 </style>
