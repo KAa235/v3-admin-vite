@@ -91,6 +91,14 @@ export const constantRoutes: RouteRecordRaw[] = [
         }
       },
       {
+        path: "icons-preview",
+        component: () => import("@/pages/demo/icons-preview.vue"),
+        name: "IconsPreview",
+        meta: {
+          title: "图标预览"
+        }
+      },
+      {
         path: "vxe-table",
         component: () => import("@/pages/demo/vxe-table/index.vue"),
         name: "VxeTable",
