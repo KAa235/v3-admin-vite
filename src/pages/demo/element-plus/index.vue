@@ -5,6 +5,7 @@ import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDat
 import { usePagination } from "@@/composables/usePagination"
 import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
+import { onMounted, onUnmounted } from "vue"
 
 defineOptions({
   // 命名当前组件
@@ -12,6 +13,31 @@ defineOptions({
 })
 
 const loading = ref<boolean>(false)
+
+const visibleCell = ref<{ id: string | number; field: string } | null>(null)
+
+function handleCellClick(row: TableData, field: string) {
+  if (visibleCell.value?.id === row.id && visibleCell.value?.field === field) {
+    visibleCell.value = null
+  } else {
+    visibleCell.value = { id: row.id, field }
+  }
+}
+
+function handleDocumentClick(event: MouseEvent) {
+  const target = event.target as HTMLElement
+  if (!target.closest(".sensitive-cell")) {
+    visibleCell.value = null
+  }
+}
+
+onMounted(() => {
+  document.addEventListener("click", handleDocumentClick)
+})
+
+onUnmounted(() => {
+  document.removeEventListener("click", handleDocumentClick)
+})
 
 const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
 
@@ -179,8 +205,26 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
+          <el-table-column prop="phone" label="手机号" align="center">
+            <template #default="scope">
+              <span
+                class="sensitive-cell"
+                @click.stop="handleCellClick(scope.row, 'phone')"
+              >
+                {{ visibleCell?.id === scope.row.id && visibleCell?.field === 'phone' ? scope.row.phone : '*****' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="email" label="邮箱" align="center">
+            <template #default="scope">
+              <span
+                class="sensitive-cell"
+                @click.stop="handleCellClick(scope.row, 'email')"
+              >
+                {{ visibleCell?.id === scope.row.id && visibleCell?.field === 'email' ? scope.row.email : '*****' }}
+              </span>
+            </template>
+          </el-table-column>
           <el-table-column prop="status" label="状态" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
@@ -269,5 +313,13 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.sensitive-cell {
+  cursor: pointer;
+  user-select: none;
+  &:hover {
+    color: #409eff;
+  }
 }
 </style>
