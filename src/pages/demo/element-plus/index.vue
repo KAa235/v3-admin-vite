@@ -89,6 +89,106 @@ const searchData = reactive({
   phone: ""
 })
 
+// 敏感数据遮罩状态管理
+const sensitiveDataState = reactive({
+  activeCell: {
+    rowId: null as number | null,
+    column: null as string | null
+  }
+})
+
+// 判断是否为敏感数据列
+function isSensitiveColumn(column: string) {
+  return column === "phone" || column === "email"
+}
+
+// 获取显示的文本（遮罩或原始数据）
+function getDisplayText(row: TableData, column: string) {
+  console.log('getDisplayText called:', { 
+    rowId: row.id, 
+    column, 
+    isSensitive: isSensitiveColumn(column),
+    activeCell: sensitiveDataState.activeCell,
+    isActive: sensitiveDataState.activeCell.rowId === row.id && 
+             sensitiveDataState.activeCell.column === column
+  })
+  
+  if (!isSensitiveColumn(column)) {
+    return row[column as keyof TableData]
+  }
+  
+  const isActive = sensitiveDataState.activeCell.rowId === row.id && 
+                   sensitiveDataState.activeCell.column === column
+  
+  const result = isActive ? row[column as keyof TableData] : "*****"
+  console.log('Result:', result)
+  
+  return result
+}
+
+// 处理单元格点击
+function handleCellClick(row: TableData, column: any) {
+  console.log('Cell clicked:', { 
+    rowId: row.id, 
+    columnProperty: column.property, 
+    isSensitive: isSensitiveColumn(column.property),
+    activeCell: sensitiveDataState.activeCell
+  })
+  
+  if (!isSensitiveColumn(column.property)) {
+    console.log('Not a sensitive column, returning')
+    return
+  }
+  
+  // 如果点击的是当前激活的单元格，则取消激活
+  if (sensitiveDataState.activeCell.rowId === row.id && 
+      sensitiveDataState.activeCell.column === column.property) {
+    console.log('Deactivating cell')
+    sensitiveDataState.activeCell.rowId = null
+    sensitiveDataState.activeCell.column = null
+  } else {
+    // 否则激活当前单元格
+    console.log('Activating cell')
+    sensitiveDataState.activeCell.rowId = row.id
+    sensitiveDataState.activeCell.column = column.property
+  }
+  
+  console.log('New active cell state:', sensitiveDataState.activeCell)
+}
+
+// 处理全局点击事件，点击其他区域时隐藏敏感数据
+function handleGlobalClick(event: MouseEvent) {
+  // 检查点击的元素是否在表格内
+  const target = event.target as HTMLElement
+  const tableElement = target.closest('.el-table')
+  
+  // 如果点击的不是表格内的元素，则隐藏敏感数据
+  if (!tableElement) {
+    sensitiveDataState.activeCell.rowId = null
+    sensitiveDataState.activeCell.column = null
+    return
+  }
+  
+  // 检查点击的是否是敏感数据单元格
+  const cellElement = target.closest('.el-table__cell')
+  if (!cellElement) {
+    // 如果点击的是表格但不是单元格，也隐藏敏感数据
+    sensitiveDataState.activeCell.rowId = null
+    sensitiveDataState.activeCell.column = null
+    return
+  }
+  
+  // 获取表格行的所有单元格
+  const cells = Array.from(cellElement.parentNode?.children || [])
+  const columnIndex = cells.indexOf(cellElement)
+  
+  // 根据表格结构判断是否是敏感数据列（手机号是第4列，邮箱是第5列）
+  if (columnIndex !== 4 && columnIndex !== 5) {
+    sensitiveDataState.activeCell.rowId = null
+    sensitiveDataState.activeCell.column = null
+  }
+}
+
 function getTableData() {
   loading.value = true
   getTableDataApi({
@@ -118,6 +218,15 @@ function resetSearch() {
 
 // 监听分页参数的变化
 watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+
+// 生命周期钩子
+onMounted(() => {
+  document.addEventListener('click', handleGlobalClick)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('click', handleGlobalClick)
+})
 </script>
 
 <template>
@@ -179,8 +288,16 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
+          <el-table-column prop="phone" label="手机号" align="center">
+            <template #default="scope">
+              <span @click="handleCellClick(scope.row, { property: 'phone' })">{{ getDisplayText(scope.row, "phone") }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="email" label="邮箱" align="center">
+            <template #default="scope">
+              <span @click="handleCellClick(scope.row, { property: 'email' })">{{ getDisplayText(scope.row, "email") }}</span>
+            </template>
+          </el-table-column>
           <el-table-column prop="status" label="状态" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
