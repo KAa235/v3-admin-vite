@@ -3,7 +3,7 @@ import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/t
 import type { FormRules } from "element-plus"
 import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
 import { usePagination } from "@@/composables/usePagination"
-import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
+import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search, Lock } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
 
 defineOptions({
@@ -14,6 +14,44 @@ defineOptions({
 const loading = ref<boolean>(false)
 
 const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
+
+// 冻结列相关状态
+const frozenColumns = ref<Set<string>>(new Set())
+const originalColumnOrder = ref<string[]>([])
+
+// 初始化原始列顺序
+onMounted(() => {
+  originalColumnOrder.value = ['selection', 'username', 'roles', 'phone', 'email', 'status', 'createTime', 'operation']
+})
+
+// 切换列冻结状态
+function toggleColumnFreeze(columnKey: string) {
+  if (frozenColumns.value.has(columnKey)) {
+    // 解冻列
+    frozenColumns.value.delete(columnKey)
+  } else {
+    // 冻结列
+    frozenColumns.value.add(columnKey)
+  }
+}
+
+// 获取列的固定属性
+function getColumnFixed(columnKey: string) {
+  if (frozenColumns.value.has(columnKey)) {
+    return 'left'
+  }
+  return columnKey === 'operation' ? 'right' : false
+}
+
+// 获取列的样式
+function getColumnCellStyle(columnKey: string) {
+  if (frozenColumns.value.has(columnKey)) {
+    return {
+      backgroundColor: '#f5f5f5'
+    }
+  }
+  return {}
+}
 
 // #region 增
 const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
@@ -167,9 +205,73 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
       </div>
       <div class="table-wrapper">
         <el-table :data="tableData">
-          <el-table-column type="selection" width="50" align="center" />
-          <el-table-column prop="username" label="用户名" align="center" />
-          <el-table-column prop="roles" label="角色" align="center">
+          <!-- 选择列 -->
+          <el-table-column 
+            type="selection" 
+            width="50" 
+            align="center"
+            :fixed="getColumnFixed('selection')"
+            :cell-style="getColumnCellStyle('selection')"
+          >
+            <template #header>
+              <div class="column-header">
+                <span>选择</span>
+                <el-button
+                  :icon="Lock"
+                  :type="frozenColumns.has('selection') ? 'primary' : 'default'"
+                  size="small"
+                  circle
+                  @click="toggleColumnFreeze('selection')"
+                  title="冻结在左侧"
+                />
+              </div>
+            </template>
+          </el-table-column>
+          
+          <!-- 用户名列 -->
+          <el-table-column 
+            prop="username" 
+            label="用户名" 
+            align="center" 
+            :fixed="getColumnFixed('username')"
+            :cell-style="getColumnCellStyle('username')"
+          >
+            <template #header>
+              <div class="column-header">
+                <span>用户名</span>
+                <el-button
+                  :icon="Lock"
+                  :type="frozenColumns.has('username') ? 'primary' : 'default'"
+                  size="small"
+                  circle
+                  @click="toggleColumnFreeze('username')"
+                  title="冻结在左侧"
+                />
+              </div>
+            </template>
+          </el-table-column>
+          
+          <!-- 角色列 -->
+          <el-table-column 
+            prop="roles" 
+            label="角色" 
+            align="center" 
+            :fixed="getColumnFixed('roles')"
+            :cell-style="getColumnCellStyle('roles')"
+          >
+            <template #header>
+              <div class="column-header">
+                <span>角色</span>
+                <el-button
+                  :icon="Lock"
+                  :type="frozenColumns.has('roles') ? 'primary' : 'default'"
+                  size="small"
+                  circle
+                  @click="toggleColumnFreeze('roles')"
+                  title="冻结在左侧"
+                />
+              </div>
+            </template>
             <template #default="scope">
               <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
                 admin
@@ -179,9 +281,74 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
-          <el-table-column prop="status" label="状态" align="center">
+          
+          <!-- 手机号列 -->
+          <el-table-column 
+            prop="phone" 
+            label="手机号" 
+            align="center" 
+            :fixed="getColumnFixed('phone')"
+            :cell-style="getColumnCellStyle('phone')"
+          >
+            <template #header>
+              <div class="column-header">
+                <span>手机号</span>
+                <el-button
+                  :icon="Lock"
+                  :type="frozenColumns.has('phone') ? 'primary' : 'default'"
+                  size="small"
+                  circle
+                  @click="toggleColumnFreeze('phone')"
+                  title="冻结在左侧"
+                />
+              </div>
+            </template>
+          </el-table-column>
+          
+          <!-- 邮箱列 -->
+          <el-table-column 
+            prop="email" 
+            label="邮箱" 
+            align="center" 
+            :fixed="getColumnFixed('email')"
+            :cell-style="getColumnCellStyle('email')"
+          >
+            <template #header>
+              <div class="column-header">
+                <span>邮箱</span>
+                <el-button
+                  :icon="Lock"
+                  :type="frozenColumns.has('email') ? 'primary' : 'default'"
+                  size="small"
+                  circle
+                  @click="toggleColumnFreeze('email')"
+                  title="冻结在左侧"
+                />
+              </div>
+            </template>
+          </el-table-column>
+          
+          <!-- 状态列 -->
+          <el-table-column 
+            prop="status" 
+            label="状态" 
+            align="center" 
+            :fixed="getColumnFixed('status')"
+            :cell-style="getColumnCellStyle('status')"
+          >
+            <template #header>
+              <div class="column-header">
+                <span>状态</span>
+                <el-button
+                  :icon="Lock"
+                  :type="frozenColumns.has('status') ? 'primary' : 'default'"
+                  size="small"
+                  circle
+                  @click="toggleColumnFreeze('status')"
+                  title="冻结在左侧"
+                />
+              </div>
+            </template>
             <template #default="scope">
               <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
                 启用
@@ -191,8 +358,51 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="createTime" label="创建时间" align="center" />
-          <el-table-column fixed="right" label="操作" width="150" align="center">
+          
+          <!-- 创建时间列 -->
+          <el-table-column 
+            prop="createTime" 
+            label="创建时间" 
+            align="center" 
+            :fixed="getColumnFixed('createTime')"
+            :cell-style="getColumnCellStyle('createTime')"
+          >
+            <template #header>
+              <div class="column-header">
+                <span>创建时间</span>
+                <el-button
+                  :icon="Lock"
+                  :type="frozenColumns.has('createTime') ? 'primary' : 'default'"
+                  size="small"
+                  circle
+                  @click="toggleColumnFreeze('createTime')"
+                  title="冻结在左侧"
+                />
+              </div>
+            </template>
+          </el-table-column>
+          
+          <!-- 操作列 -->
+          <el-table-column 
+            label="操作" 
+            width="150" 
+            align="center" 
+            :fixed="getColumnFixed('operation')"
+            :cell-style="getColumnCellStyle('operation')"
+          >
+            <template #header>
+              <div class="column-header">
+                <span>操作</span>
+                <el-button
+                  :icon="Lock"
+                  :type="frozenColumns.has('operation') ? 'primary' : 'default'"
+                  size="small"
+                  circle
+                  @click="toggleColumnFreeze('operation')"
+                  title="冻结在左侧"
+                />
+              </div>
+            </template>
             <template #default="scope">
               <el-button type="primary" text bg size="small" @click="handleUpdate(scope.row)">
                 修改
@@ -264,6 +474,36 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 
 .table-wrapper {
   margin-bottom: 20px;
+  
+  .column-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    
+    span {
+      flex: 1;
+      text-align: center;
+    }
+    
+    .el-button {
+      flex-shrink: 0;
+      transition: all 0.3s ease;
+      
+      &:hover {
+        transform: scale(1.1);
+      }
+    }
+  }
+  
+  // 冻结列样式
+  :deep(.el-table__body-wrapper) {
+    .el-table__row {
+      td {
+        transition: background-color 0.3s ease;
+      }
+    }
+  }
 }
 
 .pager-wrapper {
