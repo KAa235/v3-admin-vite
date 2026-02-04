@@ -13,10 +13,12 @@ defineOptions({
 interface RowMeta {
   id: number
   username: string
+  gender?: string
   roles: string
-  phone: string
-  email: string
+  phone?: string
+  email?: string
   status: boolean
+  address?: string
   createTime: string
   /** vxe-table 自动添加上去的属性 */
   _VXE_ID?: string

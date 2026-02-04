@@ -3,8 +3,16 @@ import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/t
 import type { FormRules } from "element-plus"
 import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
 import { usePagination } from "@@/composables/usePagination"
-import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
+import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search, Setting } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
+
+// 列配置接口
+interface ColumnConfig {
+  prop: string
+  label: string
+  visible: boolean
+  required: boolean
+}
 
 defineOptions({
   // 命名当前组件
@@ -118,6 +126,41 @@ function resetSearch() {
 
 // 监听分页参数的变化
 watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+
+// #region 列设置
+const columnSettingVisible = ref<boolean>(false)
+
+// 列配置：用户名和角色必须显示，编号、手机号、邮箱、地址默认为隐藏，其他为显示
+const columnConfigs = ref<ColumnConfig[]>([
+  { prop: "id", label: "编号", visible: false, required: false },
+  { prop: "username", label: "用户名", visible: true, required: true },
+  { prop: "gender", label: "性别", visible: true, required: false },
+  { prop: "roles", label: "角色", visible: true, required: true },
+  { prop: "phone", label: "手机号", visible: false, required: false },
+  { prop: "email", label: "邮箱", visible: false, required: false },
+  { prop: "status", label: "状态", visible: true, required: false },
+  { prop: "address", label: "地址", visible: false, required: false },
+  { prop: "createTime", label: "创建时间", visible: true, required: false }
+])
+
+// 获取可见的列配置
+const visibleColumns = computed(() => {
+  return columnConfigs.value.filter(col => col.visible)
+})
+
+// 打开列设置面板
+function openColumnSetting() {
+  columnSettingVisible.value = true
+}
+
+// 处理列显示状态变化（必须显示的列不能取消勾选）
+function handleColumnChange(column: ColumnConfig) {
+  if (column.required) {
+    column.visible = true
+    ElMessage.warning(`${column.label} 列必须显示`)
+  }
+}
+// #endregion
 </script>
 
 <template>
@@ -157,6 +200,9 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           </el-button>
         </div>
         <div>
+          <el-tooltip content="列设置">
+            <el-button type="primary" :icon="Setting" circle @click="openColumnSetting" />
+          </el-tooltip>
           <el-tooltip content="下载">
             <el-button type="primary" :icon="Download" circle />
           </el-tooltip>
@@ -168,30 +214,43 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
       <div class="table-wrapper">
         <el-table :data="tableData">
           <el-table-column type="selection" width="50" align="center" />
-          <el-table-column prop="username" label="用户名" align="center" />
-          <el-table-column prop="roles" label="角色" align="center">
+          <!-- 动态列 -->
+          <el-table-column
+            v-for="col in visibleColumns"
+            :key="col.prop"
+            :prop="col.prop"
+            :label="col.label"
+            align="center"
+          >
             <template #default="scope">
-              <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
-                admin
-              </el-tag>
-              <el-tag v-else type="warning" effect="plain" disable-transitions>
-                {{ scope.row.roles }}
-              </el-tag>
+              <!-- 角色列 -->
+              <template v-if="col.prop === 'roles'">
+                <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
+                  admin
+                </el-tag>
+                <el-tag v-else type="warning" effect="plain" disable-transitions>
+                  {{ scope.row.roles }}
+                </el-tag>
+              </template>
+              <!-- 状态列 -->
+              <template v-else-if="col.prop === 'status'">
+                <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
+                  启用
+                </el-tag>
+                <el-tag v-else type="danger" effect="plain" disable-transitions>
+                  禁用
+                </el-tag>
+              </template>
+              <!-- 编号列 -->
+              <template v-else-if="col.prop === 'id'">
+                暂无数据
+              </template>
+              <!-- 其他列：为空时显示暂无数据 -->
+              <template v-else>
+                {{ scope.row[col.prop as keyof TableData] || '暂无数据' }}
+              </template>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
-          <el-table-column prop="status" label="状态" align="center">
-            <template #default="scope">
-              <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
-                启用
-              </el-tag>
-              <el-tag v-else type="danger" effect="plain" disable-transitions>
-                禁用
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="createTime" label="创建时间" align="center" />
           <el-table-column fixed="right" label="操作" width="150" align="center">
             <template #default="scope">
               <el-button type="primary" text bg size="small" @click="handleUpdate(scope.row)">
@@ -241,6 +300,32 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </el-button>
       </template>
     </el-dialog>
+    <!-- 列设置 -->
+    <el-dialog
+      v-model="columnSettingVisible"
+      title="列设置"
+      width="400px"
+    >
+      <div class="column-setting-content">
+        <el-checkbox
+          v-for="col in columnConfigs"
+          :key="col.prop"
+          v-model="col.visible"
+          :disabled="col.required"
+          @change="handleColumnChange(col)"
+        >
+          {{ col.label }}
+          <el-tag v-if="col.required" type="danger" size="small" effect="plain" class="required-tag">
+            必选
+          </el-tag>
+        </el-checkbox>
+      </div>
+      <template #footer>
+        <el-button @click="columnSettingVisible = false">
+          关闭
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -269,5 +354,22 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.column-setting-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 10px 0;
+
+  .el-checkbox {
+    margin-right: 0;
+    font-size: 14px;
+
+    .required-tag {
+      margin-left: 8px;
+      font-size: 12px;
+    }
+  }
 }
 </style>

@@ -16,13 +16,15 @@ export interface TableRequestData {
 }
 
 export interface TableData {
-  createTime: string
-  email: string
   id: number
-  phone: string
-  roles: string
-  status: boolean
   username: string
+  gender?: string
+  roles: string
+  phone?: string
+  email?: string
+  status: boolean
+  address?: string
+  createTime: string
 }
 
 export type TableResponseData = ApiResponseData<{
