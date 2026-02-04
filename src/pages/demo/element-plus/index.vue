@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/type"
 import type { FormRules } from "element-plus"
-import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
+import { createTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
 import { usePagination } from "@@/composables/usePagination"
 import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
@@ -14,6 +14,82 @@ defineOptions({
 const loading = ref<boolean>(false)
 
 const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
+
+// #region 多选和拖动删除功能
+const isDragging = ref<boolean>(false)
+const isOverDeleteZone = ref<boolean>(false)
+const draggedRow = ref<TableData | null>(null)
+const selectedRows = ref<TableData[]>([])
+
+function handleSelectionChange(selection: TableData[]) {
+  selectedRows.value = selection
+}
+
+function handleDragStart(row: TableData) {
+  isDragging.value = true
+  draggedRow.value = row
+}
+
+function handleDragEnd() {
+  isDragging.value = false
+  draggedRow.value = null
+  isOverDeleteZone.value = false
+}
+
+function handleDeleteZoneDragOver(event: DragEvent) {
+  event.preventDefault()
+  isOverDeleteZone.value = true
+}
+
+function handleDeleteZoneDragLeave() {
+  isOverDeleteZone.value = false
+}
+
+function handleDeleteZoneDrop(event: DragEvent) {
+  event.preventDefault()
+  isOverDeleteZone.value = false
+
+  // 如果有选中的数据，删除所有选中的数据
+  if (selectedRows.value.length > 0) {
+    handleBatchDeleteByDrag()
+  } else if (draggedRow.value) {
+    // 如果没有选中数据，只删除拖动的这一条
+    handleSingleDelete(draggedRow.value)
+  }
+}
+
+// 单条删除（前端模拟）
+function handleSingleDelete(row: TableData) {
+  ElMessageBox.confirm(`正在删除用户：${row.username}，确认删除？`, "提示", {
+    confirmButtonText: "确定",
+    cancelButtonText: "取消",
+    type: "warning"
+  }).then(() => {
+    // 前端模拟删除，过滤掉要删除的数据
+    console.log("删除的数据编号:", row.id)
+    tableData.value = tableData.value.filter(item => item.id !== row.id)
+    paginationData.total = paginationData.total - 1
+    ElMessage.success("删除成功")
+  })
+}
+
+// 批量删除（通过拖动，前端模拟）
+function handleBatchDeleteByDrag() {
+  const deleteIds = selectedRows.value.map(row => row.id)
+  ElMessageBox.confirm(`正在删除 ${selectedRows.value.length} 条数据，确认删除？`, "提示", {
+    confirmButtonText: "确定",
+    cancelButtonText: "取消",
+    type: "warning"
+  }).then(() => {
+    // 前端模拟批量删除，过滤掉要删除的数据
+    console.log("删除的数据编号:", deleteIds)
+    tableData.value = tableData.value.filter(item => !deleteIds.includes(item.id))
+    paginationData.total = paginationData.total - selectedRows.value.length
+    ElMessage.success("批量删除成功")
+    selectedRows.value = []
+  })
+}
+// #endregion
 
 // #region 增
 const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
@@ -57,17 +133,18 @@ function resetForm() {
 }
 // #endregion
 
-// #region 删
+// #region 删（操作列删除按钮，前端模拟）
 function handleDelete(row: TableData) {
   ElMessageBox.confirm(`正在删除用户：${row.username}，确认删除？`, "提示", {
     confirmButtonText: "确定",
     cancelButtonText: "取消",
     type: "warning"
   }).then(() => {
-    deleteTableDataApi(row.id).then(() => {
-      ElMessage.success("删除成功")
-      getTableData()
-    })
+    // 前端模拟删除
+    console.log("删除的数据编号:", row.id)
+    tableData.value = tableData.value.filter(item => item.id !== row.id)
+    paginationData.total = paginationData.total - 1
+    ElMessage.success("删除成功")
   })
 }
 // #endregion
@@ -152,9 +229,9 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           <el-button type="primary" :icon="CirclePlus" @click="dialogVisible = true">
             新增用户
           </el-button>
-          <el-button type="danger" :icon="Delete">
-            批量删除
-          </el-button>
+          <el-tag v-if="selectedRows.length > 0" type="danger" effect="plain">
+            已选择 {{ selectedRows.length }} 条数据，拖动任意一行到删除区域进行批量删除
+          </el-tag>
         </div>
         <div>
           <el-tooltip content="下载">
@@ -166,9 +243,20 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </div>
       </div>
       <div class="table-wrapper">
-        <el-table :data="tableData">
+        <el-table :data="tableData" @selection-change="handleSelectionChange">
           <el-table-column type="selection" width="50" align="center" />
-          <el-table-column prop="username" label="用户名" align="center" />
+          <el-table-column prop="username" label="用户名" align="center">
+            <template #default="scope">
+              <div
+                draggable="true"
+                class="draggable-cell"
+                @dragstart="handleDragStart(scope.row)"
+                @dragend="handleDragEnd"
+              >
+                {{ scope.row.username }}
+              </div>
+            </template>
+          </el-table-column>
           <el-table-column prop="roles" label="角色" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
@@ -217,6 +305,22 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         />
       </div>
     </el-card>
+    <!-- 删除区域 -->
+    <div
+      v-show="isDragging"
+      class="delete-zone"
+      :class="{ 'delete-zone-active': isOverDeleteZone }"
+      @dragover="handleDeleteZoneDragOver"
+      @dragleave="handleDeleteZoneDragLeave"
+      @drop="handleDeleteZoneDrop"
+    >
+      <el-icon class="delete-icon">
+        <Delete />
+      </el-icon>
+      <span class="delete-text">
+        {{ selectedRows.length > 0 ? `拖放删除已选中的 ${selectedRows.length} 条数据` : '拖放到此处删除' }}
+      </span>
+    </div>
     <!-- 新增/修改 -->
     <el-dialog
       v-model="dialogVisible"
@@ -269,5 +373,56 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+// 拖动相关样式
+.draggable-cell {
+  cursor: move;
+  padding: 8px;
+  border-radius: 4px;
+  transition: background-color 0.2s;
+
+  &:hover {
+    background-color: var(--el-fill-color-light);
+  }
+}
+
+.delete-zone {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 300px;
+  height: 80px;
+  background-color: #fef0f0;
+  border: 2px dashed #f56c6c;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all 0.3s;
+  z-index: 1000;
+
+  .delete-icon {
+    font-size: 28px;
+    color: #f56c6c;
+  }
+
+  .delete-text {
+    font-size: 14px;
+    color: #f56c6c;
+  }
+}
+
+.delete-zone-active {
+  background-color: #f56c6c;
+  transform: translateX(-50%) scale(1.05);
+
+  .delete-icon,
+  .delete-text {
+    color: #fff;
+  }
 }
 </style>
