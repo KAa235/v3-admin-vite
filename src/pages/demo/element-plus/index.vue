@@ -118,6 +118,41 @@ function resetSearch() {
 
 // 监听分页参数的变化
 watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+
+// #region 敏感数据显示控制
+const visibleCell = ref<{ rowIndex: number | null; prop: string | null }>({ rowIndex: null, prop: null })
+const tableWrapperRef = useTemplateRef<HTMLElement>("tableWrapperRef")
+
+function handleCellClick(row: TableData, column: any, cell: HTMLTableCellElement, event: Event) {
+  const rowIndex = tableData.value.findIndex(item => item.id === row.id)
+  if (column.property === "phone" || column.property === "email") {
+    visibleCell.value = { rowIndex, prop: column.property }
+    event.stopPropagation()
+  }
+}
+
+function handleDocumentClick(event: MouseEvent) {
+  const target = event.target as HTMLElement
+  if (tableWrapperRef.value && !tableWrapperRef.value.contains(target)) {
+    visibleCell.value = { rowIndex: null, prop: null }
+  }
+}
+
+function getDisplayValue(row: TableData, prop: "phone" | "email", rowIndex: number) {
+  if (visibleCell.value.rowIndex === rowIndex && visibleCell.value.prop === prop) {
+    return row[prop]
+  }
+  return "*****"
+}
+
+onMounted(() => {
+  document.addEventListener("click", handleDocumentClick)
+})
+
+onUnmounted(() => {
+  document.removeEventListener("click", handleDocumentClick)
+})
+// #endregion
 </script>
 
 <template>
@@ -165,8 +200,8 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           </el-tooltip>
         </div>
       </div>
-      <div class="table-wrapper">
-        <el-table :data="tableData">
+      <div ref="tableWrapperRef" class="table-wrapper">
+        <el-table :data="tableData" @cell-click="handleCellClick">
           <el-table-column type="selection" width="50" align="center" />
           <el-table-column prop="username" label="用户名" align="center" />
           <el-table-column prop="roles" label="角色" align="center">
@@ -179,8 +214,16 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
+          <el-table-column prop="phone" label="手机号" align="center">
+            <template #default="scope">
+              {{ getDisplayValue(scope.row, "phone", scope.$index) }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="email" label="邮箱" align="center">
+            <template #default="scope">
+              {{ getDisplayValue(scope.row, "email", scope.$index) }}
+            </template>
+          </el-table-column>
           <el-table-column prop="status" label="状态" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
