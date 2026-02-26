@@ -6,6 +6,17 @@ import { usePagination } from "@@/composables/usePagination"
 import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
 
+// 列配置接口
+interface ColumnConfig {
+  prop: string
+  label: string
+  width?: string | number
+  align?: string
+  fixed?: boolean
+  originalIndex: number
+  isFrozen?: boolean
+}
+
 defineOptions({
   // 命名当前组件
   name: "ElementPlus"
@@ -118,6 +129,51 @@ function resetSearch() {
 
 // 监听分页参数的变化
 watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+
+// #region 列冻结功能
+// 原始列配置
+const originalColumns: ColumnConfig[] = [
+  { prop: "selection", label: "", width: 50, align: "center", originalIndex: 0 },
+  { prop: "username", label: "用户名", align: "center", originalIndex: 1 },
+  { prop: "roles", label: "角色", align: "center", originalIndex: 2 },
+  { prop: "phone", label: "手机号", align: "center", originalIndex: 3 },
+  { prop: "email", label: "邮箱", align: "center", originalIndex: 4 },
+  { prop: "status", label: "状态", align: "center", originalIndex: 5 },
+  { prop: "createTime", label: "创建时间", align: "center", originalIndex: 6 },
+  { prop: "operation", label: "操作", width: 150, align: "center", originalIndex: 7 }
+]
+
+// 当前列顺序（响应式）
+const currentColumns = ref<ColumnConfig[]>(cloneDeep(originalColumns))
+
+// 冻结列的 prop 集合
+const frozenColumns = ref<Set<string>>(new Set())
+
+// 切换列冻结状态
+function toggleFreezeColumn(column: ColumnConfig) {
+  const isFrozen = frozenColumns.value.has(column.prop)
+
+  if (isFrozen) {
+    // 取消冻结：恢复原始位置
+    frozenColumns.value.delete(column.prop)
+    // 按 originalIndex 排序恢复原始顺序
+    currentColumns.value = cloneDeep(originalColumns).sort((a, b) => a.originalIndex - b.originalIndex)
+  } else {
+    // 冻结：移到最左侧（除了选择框列）
+    frozenColumns.value.add(column.prop)
+    // 将冻结列移到选择框列之后
+    const frozenCols = currentColumns.value.filter(col => frozenColumns.value.has(col.prop) && col.prop !== "selection")
+    const unfrozenCols = currentColumns.value.filter(col => !frozenColumns.value.has(col.prop) && col.prop !== "selection")
+    const selectionCol = currentColumns.value.find(col => col.prop === "selection")
+
+    currentColumns.value = [
+      ...(selectionCol ? [selectionCol] : []),
+      ...frozenCols,
+      ...unfrozenCols
+    ]
+  }
+}
+// #endregion
 </script>
 
 <template>
@@ -167,10 +223,35 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
       </div>
       <div class="table-wrapper">
         <el-table :data="tableData">
-          <el-table-column type="selection" width="50" align="center" />
-          <el-table-column prop="username" label="用户名" align="center" />
-          <el-table-column prop="roles" label="角色" align="center">
-            <template #default="scope">
+          <el-table-column
+            v-for="col in currentColumns"
+            :key="col.prop"
+            :prop="col.prop === 'selection' || col.prop === 'operation' ? undefined : col.prop"
+            :label="col.label"
+            :width="col.width"
+            :align="col.align"
+            :fixed="col.fixed"
+            :class-name="frozenColumns.has(col.prop) && col.prop !== 'selection' ? 'frozen-column' : ''"
+            :type="col.prop === 'selection' ? 'selection' : undefined"
+          >
+            <!-- 自定义表头，添加冻结按钮 -->
+            <template v-if="col.prop !== 'selection'" #header>
+              <div class="header-with-action">
+                <span>{{ col.label }}</span>
+                <el-button
+                  type="primary"
+                  link
+                  size="small"
+                  class="freeze-btn" :class="[{ 'is-frozen': frozenColumns.has(col.prop) }]"
+                  @click.stop="toggleFreezeColumn(col)"
+                >
+                  {{ frozenColumns.has(col.prop) ? '取消冻结' : '冻结在左侧' }}
+                </el-button>
+              </div>
+            </template>
+
+            <!-- 角色列 -->
+            <template v-if="col.prop === 'roles'" #default="scope">
               <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
                 admin
               </el-tag>
@@ -178,11 +259,9 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
                 {{ scope.row.roles }}
               </el-tag>
             </template>
-          </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
-          <el-table-column prop="status" label="状态" align="center">
-            <template #default="scope">
+
+            <!-- 状态列 -->
+            <template v-else-if="col.prop === 'status'" #default="scope">
               <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
                 启用
               </el-tag>
@@ -190,10 +269,9 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
                 禁用
               </el-tag>
             </template>
-          </el-table-column>
-          <el-table-column prop="createTime" label="创建时间" align="center" />
-          <el-table-column fixed="right" label="操作" width="150" align="center">
-            <template #default="scope">
+
+            <!-- 操作列 -->
+            <template v-else-if="col.prop === 'operation'" #default="scope">
               <el-button type="primary" text bg size="small" @click="handleUpdate(scope.row)">
                 修改
               </el-button>
@@ -269,5 +347,37 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+// 表头样式
+.header-with-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+
+  .freeze-btn {
+    font-size: 12px;
+    padding: 0;
+    height: auto;
+
+    &.is-frozen {
+      color: #f56c6c;
+    }
+  }
+}
+
+// 冻结列样式
+:deep(.frozen-column) {
+  background-color: #f5f7fa !important;
+
+  .cell {
+    background-color: #f5f7fa !important;
+  }
+}
+
+// 表头冻结列样式
+:deep(.frozen-column .cell) {
+  background-color: #f5f7fa !important;
 }
 </style>
