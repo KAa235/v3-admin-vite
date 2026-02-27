@@ -1,19 +1,70 @@
 <script lang="ts" setup>
 import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/type"
-import type { FormRules } from "element-plus"
+import type { ElTable, FormRules } from "element-plus"
 import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
 import { usePagination } from "@@/composables/usePagination"
 import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
 
 defineOptions({
-  // 命名当前组件
   name: "ElementPlus"
 })
 
 const loading = ref<boolean>(false)
 
 const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
+
+const tableRef = useTemplateRef<InstanceType<typeof ElTable>>("tableRef")
+
+const selectedRows = ref<TableData[]>([])
+
+const draggingRow = ref<TableData | null>(null)
+
+const showDeleteZone = ref<boolean>(false)
+
+const isDragOverDeleteZone = ref<boolean>(false)
+
+function handleSelectionChange(selection: TableData[]) {
+  selectedRows.value = selection
+}
+
+function handleDragStart(row: TableData) {
+  draggingRow.value = row
+  showDeleteZone.value = true
+}
+
+function handleDragEnd() {
+  draggingRow.value = null
+  showDeleteZone.value = false
+  isDragOverDeleteZone.value = false
+}
+
+function handleDeleteZoneDragOver(e: DragEvent) {
+  e.preventDefault()
+  isDragOverDeleteZone.value = true
+}
+
+function handleDeleteZoneDragLeave() {
+  isDragOverDeleteZone.value = false
+}
+
+function handleDeleteZoneDrop(e: DragEvent) {
+  e.preventDefault()
+  const rowsToDelete = selectedRows.value.length > 0 ? selectedRows.value : (draggingRow.value ? [draggingRow.value] : [])
+  if (rowsToDelete.length > 0) {
+    const idsToDelete = rowsToDelete.map(row => row.id)
+    tableData.value = tableData.value.filter(row => !idsToDelete.includes(row.id))
+    paginationData.total -= rowsToDelete.length
+    ElMessage.success(`成功删除 ${rowsToDelete.length} 条数据`)
+    selectedRows.value = []
+  }
+  handleDragEnd()
+}
+
+function clearSelection() {
+  selectedRows.value = []
+  tableRef.value?.clearSelection()
+}
 
 // #region 增
 const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
@@ -152,8 +203,8 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           <el-button type="primary" :icon="CirclePlus" @click="dialogVisible = true">
             新增用户
           </el-button>
-          <el-button type="danger" :icon="Delete">
-            批量删除
+          <el-button type="danger" :icon="Delete" @click="clearSelection">
+            取消选择
           </el-button>
         </div>
         <div>
@@ -166,9 +217,20 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </div>
       </div>
       <div class="table-wrapper">
-        <el-table :data="tableData">
+        <el-table ref="tableRef" :data="tableData" @selection-change="handleSelectionChange">
           <el-table-column type="selection" width="50" align="center" />
-          <el-table-column prop="username" label="用户名" align="center" />
+          <el-table-column prop="username" label="用户名" align="center">
+            <template #default="scope">
+              <div
+                class="draggable-cell"
+                draggable="true"
+                @dragstart="handleDragStart(scope.row)"
+                @dragend="handleDragEnd"
+              >
+                {{ scope.row.username }}
+              </div>
+            </template>
+          </el-table-column>
           <el-table-column prop="roles" label="角色" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
@@ -217,6 +279,19 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         />
       </div>
     </el-card>
+    <div
+      v-show="showDeleteZone"
+      class="delete-zone"
+      :class="{ 'delete-zone-active': isDragOverDeleteZone }"
+      @dragover="handleDeleteZoneDragOver"
+      @dragleave="handleDeleteZoneDragLeave"
+      @drop="handleDeleteZoneDrop"
+    >
+      <el-icon size="32">
+        <Delete />
+      </el-icon>
+      <span>{{ selectedRows.length > 0 ? `拖拽到此处删除选中的 ${selectedRows.length} 条数据` : '拖拽到此处删除' }}</span>
+    </div>
     <!-- 新增/修改 -->
     <el-dialog
       v-model="dialogVisible"
@@ -269,5 +344,46 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.draggable-cell {
+  cursor: grab;
+  width: 100%;
+  padding: 4px 8px;
+  border-radius: 4px;
+  transition: background-color 0.2s;
+
+  &:hover {
+    background-color: var(--el-fill-color-light);
+  }
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.delete-zone {
+  margin-top: 20px;
+  padding: 40px;
+  border: 2px dashed var(--el-border-color);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--el-text-color-secondary);
+  background-color: var(--el-fill-color-light);
+  transition: all 0.3s;
+
+  span {
+    font-size: 16px;
+  }
+}
+
+.delete-zone-active {
+  border-color: var(--el-color-danger);
+  color: var(--el-color-danger);
+  background-color: var(--el-color-danger-light-9);
 }
 </style>
