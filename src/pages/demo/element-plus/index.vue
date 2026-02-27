@@ -7,11 +7,14 @@ import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@el
 import { cloneDeep } from "lodash-es"
 
 defineOptions({
-  // 命名当前组件
   name: "ElementPlus"
 })
 
 const loading = ref<boolean>(false)
+const dragging = ref<boolean>(false)
+const dragOverDeleteArea = ref<boolean>(false)
+const draggedRow = ref<TableData | null>(null)
+const selectedRows = ref<TableData[]>([])
 
 const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
 
@@ -64,10 +67,77 @@ function handleDelete(row: TableData) {
     cancelButtonText: "取消",
     type: "warning"
   }).then(() => {
-    deleteTableDataApi(row.id).then(() => {
-      ElMessage.success("删除成功")
-      getTableData()
-    })
+    tableData.value = tableData.value.filter(item => row.id !== item.id)
+    ElMessage.success("删除成功")
+  })
+}
+
+function handleDragStart(row: TableData) {
+  dragging.value = true
+  draggedRow.value = row
+}
+
+function handleDragEnd() {
+  dragging.value = false
+  draggedRow.value = null
+  dragOverDeleteArea.value = false
+}
+
+function handleDragOver(e: DragEvent) {
+  e.preventDefault()
+  dragOverDeleteArea.value = true
+}
+
+function handleDragLeave() {
+  dragOverDeleteArea.value = false
+}
+
+function handleDrop(e: DragEvent) {
+  e.preventDefault()
+
+  const rowsToDelete: TableData[] = []
+
+  if (selectedRows.value.length > 0) {
+    const isDraggingSelected = selectedRows.value.some(row => row.id === draggedRow.value?.id)
+    if (isDraggingSelected) {
+      rowsToDelete.push(...selectedRows.value)
+    } else if (draggedRow.value) {
+      rowsToDelete.push(draggedRow.value)
+    }
+  } else if (draggedRow.value) {
+    rowsToDelete.push(draggedRow.value)
+  }
+
+  if (rowsToDelete.length > 0) {
+    const idsToDelete = rowsToDelete.map(row => row.id)
+    tableData.value = tableData.value.filter(row => !idsToDelete.includes(row.id))
+    selectedRows.value = []
+    ElMessage.success("删除成功")
+  }
+
+  handleDragEnd()
+}
+// #endregion
+
+// #region 批量删除
+function handleSelectionChange(selection: TableData[]) {
+  selectedRows.value = selection
+}
+
+function handleBatchDelete() {
+  if (selectedRows.value.length === 0) {
+    ElMessage.warning("请先选择要删除的数据")
+    return
+  }
+  ElMessageBox.confirm(`正在删除 ${selectedRows.value.length} 条数据，确认删除？`, "提示", {
+    confirmButtonText: "确定",
+    cancelButtonText: "取消",
+    type: "warning"
+  }).then(() => {
+    const idsToDelete = selectedRows.value.map(row => row.id)
+    tableData.value = tableData.value.filter(row => !idsToDelete.includes(row.id))
+    selectedRows.value = []
+    ElMessage.success("删除成功")
   })
 }
 // #endregion
@@ -118,6 +188,33 @@ function resetSearch() {
 
 // 监听分页参数的变化
 watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+
+const tableRef = useTemplateRef("tableRef")
+
+function initDragFeature() {
+  nextTick(() => {
+    const tableBody = document.querySelector(".table-wrapper .el-table__body")
+    if (!tableBody) return
+
+    const rows = tableBody.querySelectorAll("tr")
+    rows.forEach((row, index) => {
+      row.setAttribute("draggable", "true")
+      row.addEventListener("dragstart", (e) => {
+        const rowData = tableData.value[index]
+        if (rowData) {
+          handleDragStart(rowData)
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = "move"
+          }
+        }
+      }, { once: true })
+      row.addEventListener("dragend", handleDragEnd, { once: true })
+    })
+  })
+}
+
+watch(tableData, initDragFeature, { deep: true })
+onMounted(initDragFeature)
 </script>
 
 <template>
@@ -152,7 +249,7 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           <el-button type="primary" :icon="CirclePlus" @click="dialogVisible = true">
             新增用户
           </el-button>
-          <el-button type="danger" :icon="Delete">
+          <el-button type="danger" :icon="Delete" @click="handleBatchDelete">
             批量删除
           </el-button>
         </div>
@@ -166,7 +263,12 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </div>
       </div>
       <div class="table-wrapper">
-        <el-table :data="tableData">
+        <el-table
+          ref="tableRef"
+          :data="tableData"
+          @selection-change="handleSelectionChange"
+          :row-class-name="() => 'table-row-draggable'"
+        >
           <el-table-column type="selection" width="50" align="center" />
           <el-table-column prop="username" label="用户名" align="center" />
           <el-table-column prop="roles" label="角色" align="center">
@@ -217,6 +319,22 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         />
       </div>
     </el-card>
+    <!-- 删除区域 -->
+    <Transition name="fade">
+      <div
+        v-if="dragging"
+        class="delete-area-wrapper"
+        :class="{ 'drag-over': dragOverDeleteArea }"
+        @dragover="handleDragOver"
+        @dragleave="handleDragLeave"
+        @drop="handleDrop"
+      >
+        <div class="delete-area">
+          <el-icon :size="40"><Delete /></el-icon>
+          <span class="delete-area-text">拖到此处删除</span>
+        </div>
+      </div>
+    </Transition>
     <!-- 新增/修改 -->
     <el-dialog
       v-model="dialogVisible"
@@ -269,5 +387,55 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.delete-area-wrapper {
+  position: fixed;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  .delete-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 200px;
+    height: 100px;
+    background: rgba(245, 108, 108, 0.9);
+    border: 3px dashed #fff;
+    border-radius: 12px;
+    color: #fff;
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 20px rgba(245, 108, 108, 0.4);
+    .delete-area-text {
+      margin-top: 8px;
+      font-size: 14px;
+    }
+  }
+  &.drag-over .delete-area {
+    background: rgba(245, 108, 108, 1);
+    border-color: #fff;
+    transform: scale(1.1);
+    box-shadow: 0 6px 30px rgba(245, 108, 108, 0.6);
+  }
+}
+
+:deep(.table-row-draggable) {
+  cursor: grab;
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+  transform: translateX(-50%) translateY(20px);
 }
 </style>
