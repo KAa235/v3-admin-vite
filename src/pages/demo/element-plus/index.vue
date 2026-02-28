@@ -3,8 +3,56 @@ import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/t
 import type { FormRules } from "element-plus"
 import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
 import { usePagination } from "@@/composables/usePagination"
-import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
+import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search, Setting } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
+
+interface ColumnConfig {
+  prop: string
+  label: string
+  visible: boolean
+  required: boolean
+}
+
+const columnConfigDialogVisible = ref<boolean>(false)
+
+const checkedColumns = ref<string[]>([])
+
+const columnConfigs = ref<ColumnConfig[]>([
+  { prop: "id", label: "编号", visible: false, required: false },
+  { prop: "username", label: "用户名", visible: true, required: true },
+  { prop: "gender", label: "性别", visible: true, required: false },
+  { prop: "roles", label: "角色", visible: true, required: true },
+  { prop: "phone", label: "手机号", visible: false, required: false },
+  { prop: "email", label: "邮箱", visible: false, required: false },
+  { prop: "status", label: "状态", visible: true, required: false },
+  { prop: "address", label: "地址", visible: false, required: false },
+  { prop: "createTime", label: "创建时间", visible: true, required: false }
+])
+
+watch(columnConfigDialogVisible, (visible) => {
+  if (visible) {
+    checkedColumns.value = columnConfigs.value.filter(col => col.visible).map(col => col.prop)
+  }
+})
+
+function saveColumnConfig() {
+  columnConfigs.value.forEach(col => {
+    col.visible = checkedColumns.value.includes(col.prop)
+  })
+  columnConfigDialogVisible.value = false
+}
+
+function getVisibleColumns() {
+  return columnConfigs.value.filter(col => col.visible)
+}
+
+function formatCellValue(row: TableData, prop: string) {
+  const value = row[prop as keyof TableData]
+  if (value === null || value === undefined || value === "") {
+    return "暂无数据"
+  }
+  return value
+}
 
 defineOptions({
   // 命名当前组件
@@ -163,35 +211,42 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           <el-tooltip content="刷新当前页">
             <el-button type="primary" :icon="RefreshRight" circle @click="getTableData" />
           </el-tooltip>
+          <el-tooltip content="列设置">
+            <el-button type="primary" :icon="Setting" circle @click="columnConfigDialogVisible = true" />
+          </el-tooltip>
         </div>
       </div>
       <div class="table-wrapper">
         <el-table :data="tableData">
           <el-table-column type="selection" width="50" align="center" />
-          <el-table-column prop="username" label="用户名" align="center" />
-          <el-table-column prop="roles" label="角色" align="center">
-            <template #default="scope">
-              <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
-                admin
-              </el-tag>
-              <el-tag v-else type="warning" effect="plain" disable-transitions>
-                {{ scope.row.roles }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
-          <el-table-column prop="status" label="状态" align="center">
-            <template #default="scope">
-              <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
-                启用
-              </el-tag>
-              <el-tag v-else type="danger" effect="plain" disable-transitions>
-                禁用
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="createTime" label="创建时间" align="center" />
+          <template v-for="col in getVisibleColumns()" :key="col.prop">
+            <el-table-column :prop="col.prop" :label="col.label" align="center">
+              <template #default="scope">
+                <template v-if="col.prop === 'id'">
+                  暂无数据
+                </template>
+                <template v-else-if="col.prop === 'roles'">
+                  <el-tag v-if="scope.row.roles === 'admin'" type="primary" effect="plain" disable-transitions>
+                    admin
+                  </el-tag>
+                  <el-tag v-else type="warning" effect="plain" disable-transitions>
+                    {{ scope.row.roles }}
+                  </el-tag>
+                </template>
+                <template v-else-if="col.prop === 'status'">
+                  <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
+                    启用
+                  </el-tag>
+                  <el-tag v-else type="danger" effect="plain" disable-transitions>
+                    禁用
+                  </el-tag>
+                </template>
+                <template v-else>
+                  {{ formatCellValue(scope.row, col.prop) }}
+                </template>
+              </template>
+            </el-table-column>
+          </template>
           <el-table-column fixed="right" label="操作" width="150" align="center">
             <template #default="scope">
               <el-button type="primary" text bg size="small" @click="handleUpdate(scope.row)">
@@ -241,6 +296,25 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </el-button>
       </template>
     </el-dialog>
+    <!-- 列设置 -->
+    <el-dialog v-model="columnConfigDialogVisible" title="列设置" width="400px">
+      <el-checkbox-group v-model="checkedColumns" class="column-checkbox-group">
+        <div v-for="col in columnConfigs" :key="col.prop" class="column-checkbox-item">
+          <el-checkbox :label="col.prop" :disabled="col.required">
+            {{ col.label }}
+            <span v-if="col.required" class="required-tip">(必选)</span>
+          </el-checkbox>
+        </div>
+      </el-checkbox-group>
+      <template #footer>
+        <el-button @click="columnConfigDialogVisible = false">
+          取消
+        </el-button>
+        <el-button type="primary" @click="saveColumnConfig">
+          确认
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -269,5 +343,22 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.column-checkbox-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.column-checkbox-item {
+  display: flex;
+  align-items: center;
+}
+
+.required-tip {
+  color: var(--el-color-danger);
+  font-size: 12px;
+  margin-left: 4px;
 }
 </style>
