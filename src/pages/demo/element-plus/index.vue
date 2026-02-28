@@ -55,6 +55,11 @@ function resetForm() {
   formRef.value?.clearValidate()
   formData.value = cloneDeep(DEFAULT_FORM_DATA)
 }
+
+function handleDialogClosed() {
+  resetForm()
+  handleClickOutside()
+}
 // #endregion
 
 // #region 删
@@ -118,6 +123,29 @@ function resetSearch() {
 
 // 监听分页参数的变化
 watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+
+// #region 脱敏显示控制
+const visibleCell = ref<{ type: "phone" | "email" | null; rowId: string | number | null }>({
+  type: null,
+  rowId: null
+})
+
+function handleCellClick(type: "phone" | "email", rowId: string | number) {
+  visibleCell.value = { type, rowId }
+}
+
+function handleClickOutside() {
+  visibleCell.value = { type: null, rowId: null }
+}
+
+onMounted(() => {
+  document.addEventListener("click", handleClickOutside)
+})
+
+onUnmounted(() => {
+  document.removeEventListener("click", handleClickOutside)
+})
+// #endregion
 </script>
 
 <template>
@@ -179,8 +207,20 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
+          <el-table-column prop="phone" label="手机号" align="center">
+            <template #default="scope">
+              <span @click.stop="handleCellClick('phone', scope.row.id)">
+                {{ visibleCell.type === 'phone' && visibleCell.rowId === scope.row.id ? scope.row.phone : '*****' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="email" label="邮箱" align="center">
+            <template #default="scope">
+              <span @click.stop="handleCellClick('email', scope.row.id)">
+                {{ visibleCell.type === 'email' && visibleCell.rowId === scope.row.id ? scope.row.email : '*****' }}
+              </span>
+            </template>
+          </el-table-column>
           <el-table-column prop="status" label="状态" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
@@ -222,7 +262,8 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
       v-model="dialogVisible"
       :title="formData.id === undefined ? '新增用户' : '修改用户'"
       width="30%"
-      @closed="resetForm"
+      @closed="handleDialogClosed"
+      @open="handleClickOutside"
     >
       <el-form ref="formRef" :model="formData" :rules="formRules" label-width="100px" label-position="left">
         <el-form-item prop="username" label="用户名">
