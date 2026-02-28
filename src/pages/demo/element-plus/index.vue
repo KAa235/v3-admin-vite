@@ -15,6 +15,35 @@ const loading = ref<boolean>(false)
 
 const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
 
+const activeCell = ref<{ rowIndex: number; field: string } | null>(null)
+const tableRef = useTemplateRef("tableRef")
+
+function handleCellClick(rowIndex: number, field: string) {
+  activeCell.value = { rowIndex, field }
+}
+
+function isCellActive(rowIndex: number, field: string): boolean {
+  return activeCell.value?.rowIndex === rowIndex && activeCell.value?.field === field
+}
+
+function maskValue(value: string): string {
+  return "*****"
+}
+
+function handleClickOutside(event: MouseEvent) {
+  if (tableRef.value && !tableRef.value.$el.contains(event.target)) {
+    activeCell.value = null
+  }
+}
+
+onMounted(() => {
+  document.addEventListener("click", handleClickOutside, true)
+})
+
+onUnmounted(() => {
+  document.removeEventListener("click", handleClickOutside, true)
+})
+
 // #region 增
 const DEFAULT_FORM_DATA: CreateOrUpdateTableRequestData = {
   id: undefined,
@@ -166,7 +195,7 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
         </div>
       </div>
       <div class="table-wrapper">
-        <el-table :data="tableData">
+        <el-table ref="tableRef" :data="tableData" @row-click="() => activeCell = null">
           <el-table-column type="selection" width="50" align="center" />
           <el-table-column prop="username" label="用户名" align="center" />
           <el-table-column prop="roles" label="角色" align="center">
@@ -179,8 +208,26 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
+          <el-table-column prop="phone" label="手机号" align="center">
+            <template #default="scope">
+              <span
+                style="cursor: pointer; user-select: none;"
+                @click.stop="handleCellClick(scope.$index, 'phone')"
+              >
+                {{ isCellActive(scope.$index, 'phone') ? scope.row.phone : maskValue(scope.row.phone) }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="email" label="邮箱" align="center">
+            <template #default="scope">
+              <span
+                style="cursor: pointer; user-select: none;"
+                @click.stop="handleCellClick(scope.$index, 'email')"
+              >
+                {{ isCellActive(scope.$index, 'email') ? scope.row.email : maskValue(scope.row.email) }}
+              </span>
+            </template>
+          </el-table-column>
           <el-table-column prop="status" label="状态" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
