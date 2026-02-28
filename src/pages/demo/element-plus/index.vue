@@ -13,6 +13,25 @@ defineOptions({
 
 const loading = ref<boolean>(false)
 
+const visibleCell = ref<{ rowId: number | null; column: string | null }>({
+  rowId: null,
+  column: null
+})
+
+function handleCellClick(rowId: number, column: string) {
+  visibleCell.value = { rowId, column }
+}
+
+function handleCellBlur() {
+  setTimeout(() => {
+    visibleCell.value = { rowId: null, column: null }
+  }, 100)
+}
+
+function isCellVisible(rowId: number, column: string) {
+  return visibleCell.value.rowId === rowId && visibleCell.value.column === column
+}
+
 const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
 
 // #region 增
@@ -179,8 +198,30 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
+          <el-table-column prop="phone" label="手机号" align="center">
+            <template #default="scope">
+              <span
+                class="cell-content"
+                tabindex="0"
+                @click="handleCellClick(scope.row.id, 'phone')"
+                @blur="handleCellBlur"
+              >
+                {{ isCellVisible(scope.row.id, 'phone') ? scope.row.phone : '*****' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="email" label="邮箱" align="center">
+            <template #default="scope">
+              <span
+                class="cell-content"
+                tabindex="0"
+                @click="handleCellClick(scope.row.id, 'email')"
+                @blur="handleCellBlur"
+              >
+                {{ isCellVisible(scope.row.id, 'email') ? scope.row.email : '*****' }}
+              </span>
+            </template>
+          </el-table-column>
           <el-table-column prop="status" label="状态" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
@@ -269,5 +310,20 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 .pager-wrapper {
   display: flex;
   justify-content: flex-end;
+}
+
+.cell-content {
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 4px;
+  outline: none;
+}
+
+.cell-content:hover {
+  background-color: var(--el-fill-color-darker);
+}
+
+.cell-content:focus {
+  background-color: var(--el-fill-color);
 }
 </style>
