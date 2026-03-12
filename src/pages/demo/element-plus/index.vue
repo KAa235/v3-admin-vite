@@ -3,8 +3,9 @@ import type { CreateOrUpdateTableRequestData, TableData } from "@@/apis/tables/t
 import type { FormRules } from "element-plus"
 import { createTableDataApi, deleteTableDataApi, getTableDataApi, updateTableDataApi } from "@@/apis/tables"
 import { usePagination } from "@@/composables/usePagination"
-import { CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
+import { Bell, CirclePlus, Delete, Download, Refresh, RefreshRight, Search } from "@element-plus/icons-vue"
 import { cloneDeep } from "lodash-es"
+import SensitiveCell from "./components/SensitiveCell.vue"
 
 defineOptions({
   // 命名当前组件
@@ -118,6 +119,16 @@ function resetSearch() {
 
 // 监听分页参数的变化
 watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+
+// 测试通知功能
+function testNotification() {
+  ElNotification({
+    title: "测试通知",
+    message: "这是一个测试通知，点击关闭按钮测试敏感数据是否隐藏",
+    type: "info",
+    duration: 0 // 不自动关闭，方便测试
+  })
+}
 </script>
 
 <template>
@@ -157,6 +168,9 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
           </el-button>
         </div>
         <div>
+          <el-tooltip content="测试通知">
+            <el-button type="warning" :icon="Bell" circle @click="testNotification" />
+          </el-tooltip>
           <el-tooltip content="下载">
             <el-button type="primary" :icon="Download" circle />
           </el-tooltip>
@@ -179,8 +193,16 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
+          <el-table-column prop="phone" label="手机号" align="center">
+            <template #default="scope">
+              <SensitiveCell :value="scope.row.phone" />
+            </template>
+          </el-table-column>
+          <el-table-column prop="email" label="邮箱" align="center">
+            <template #default="scope">
+              <SensitiveCell :value="scope.row.email" />
+            </template>
+          </el-table-column>
           <el-table-column prop="status" label="状态" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
