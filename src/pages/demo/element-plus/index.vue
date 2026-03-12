@@ -13,6 +13,24 @@ defineOptions({
 
 const loading = ref<boolean>(false)
 
+// 用于跟踪当前显示原始数据的单元格
+const activeCell = ref<{ rowId: number | string; field: string } | null>(null)
+
+// 处理单元格点击，显示原始数据
+function handleCellClick(rowId: number | string, field: string) {
+  activeCell.value = { rowId, field }
+}
+
+// 检查单元格是否应该显示原始数据
+function shouldShowRawData(rowId: number | string, field: string): boolean {
+  return activeCell.value?.rowId === rowId && activeCell.value?.field === field
+}
+
+// 隐藏敏感数据
+function maskSensitiveData(value: string): string {
+  return "*****"
+}
+
 const { paginationData, handleCurrentChange, handleSizeChange } = usePagination()
 
 // #region 增
@@ -118,6 +136,34 @@ function resetSearch() {
 
 // 监听分页参数的变化
 watch([() => paginationData.currentPage, () => paginationData.pageSize], getTableData, { immediate: true })
+
+// 全局点击事件，点击其他地方时隐藏敏感数据
+function handleGlobalClick(event: MouseEvent) {
+  const target = event.target as HTMLElement
+  // 检查点击目标是否是敏感单元格或其子元素
+  if (!target.closest(".sensitive-cell")) {
+    activeCell.value = null
+  }
+}
+
+// 浏览器窗口失去焦点时隐藏敏感数据
+function handleWindowBlur() {
+  activeCell.value = null
+}
+
+// 组件挂载时添加全局事件监听
+onMounted(() => {
+  // 使用 mousedown 确保在通知关闭前能触发事件
+  document.addEventListener("mousedown", handleGlobalClick)
+  // 监听窗口失去焦点事件
+  window.addEventListener("blur", handleWindowBlur)
+})
+
+// 组件卸载时移除全局事件监听
+onUnmounted(() => {
+  document.removeEventListener("mousedown", handleGlobalClick)
+  window.removeEventListener("blur", handleWindowBlur)
+})
 </script>
 
 <template>
@@ -179,8 +225,26 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="phone" label="手机号" align="center" />
-          <el-table-column prop="email" label="邮箱" align="center" />
+          <el-table-column prop="phone" label="手机号" align="center">
+            <template #default="scope">
+              <span
+                class="sensitive-cell"
+                @click="handleCellClick(scope.row.id, 'phone')"
+              >
+                {{ shouldShowRawData(scope.row.id, 'phone') ? scope.row.phone : maskSensitiveData(scope.row.phone) }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="email" label="邮箱" align="center">
+            <template #default="scope">
+              <span
+                class="sensitive-cell"
+                @click="handleCellClick(scope.row.id, 'email')"
+              >
+                {{ shouldShowRawData(scope.row.id, 'email') ? scope.row.email : maskSensitiveData(scope.row.email) }}
+              </span>
+            </template>
+          </el-table-column>
           <el-table-column prop="status" label="状态" align="center">
             <template #default="scope">
               <el-tag v-if="scope.row.status" type="success" effect="plain" disable-transitions>
@@ -247,6 +311,14 @@ watch([() => paginationData.currentPage, () => paginationData.pageSize], getTabl
 <style lang="scss" scoped>
 .el-alert {
   margin-bottom: 20px;
+}
+
+.sensitive-cell {
+  cursor: pointer;
+  user-select: none;
+  &:hover {
+    color: #409eff;
+  }
 }
 
 .search-wrapper {
