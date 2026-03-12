@@ -1,0 +1,26 @@
+warning: in the working copy of 'src/pages/demo/element-plus/index.vue', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'types/auto/auto-imports.d.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'types/auto/components.d.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'types/auto/svg-component-global.d.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'types/auto/svg-component.d.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of '.cursor/mcp.json', LF will be replaced by CRLF the next time Git touches it
+.cursor/mcp.json
+.cursor/rules/index.mdc
+.cursor/rules/vue.mdc
+.trae/rules/git.md
+.trae/rules/index.md
+.trae/rules/project.md
+.trae/rules/project_rules.md
+.trae/rules/ts.md
+.trae/rules/vue.md
+README.md
+README.zh-CN.md
+package.json
+pnpm-lock.yaml
+src/http/axios.ts
+src/pages/demo/element-plus/index.vue
+src/pages/login/index.vue
+src/router/guard.ts
+types/auto/auto-imports.d.ts
+types/auto/components.d.ts
+vite.config.ts
